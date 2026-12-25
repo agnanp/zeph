@@ -50,7 +50,7 @@ class OneUiSafeGesturesTest {
             OneUiSafeGestures.classifyHomeSwipe(540f, screenWidthPx, density, 0f, 240f, 2)
         )
         assertEquals(
-            OneUiSafeGestures.HomeSwipeDirection.RIGHT,
+            OneUiSafeGestures.HomeSwipeDirection.NONE,
             OneUiSafeGestures.classifyHomeSwipe(300f, screenWidthPx, density, 240f, 10f, 1)
         )
     }

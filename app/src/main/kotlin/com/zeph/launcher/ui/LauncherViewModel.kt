@@ -28,7 +28,6 @@ import kotlinx.coroutines.launch
 enum class LauncherSurface {
     HOME,
     DRAWER,
-    GLANCE,
     SETTINGS
 }
 
@@ -197,10 +196,6 @@ class LauncherViewModel(
         previousQueryLength = 0
         lastAutoLaunchedQuery = null
         surfaceFlow.value = LauncherSurface.DRAWER
-    }
-
-    fun openGlance() {
-        surfaceFlow.value = LauncherSurface.GLANCE
     }
 
     fun openSettings() {

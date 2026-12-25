@@ -177,7 +177,7 @@ fun SettingsScreen(
             SettingsToggleRow(
                 title = "True-Black AMOLED (#000000)",
                 subtitle = if (settings.showWallpaper) {
-                    "Applies to Drawer, Glance, and Settings while wallpaper is shown"
+                    "Applies to Drawer and Settings while wallpaper is shown"
                 } else {
                     "Pure black pixels with One UI Material You accent"
                 },

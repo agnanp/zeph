@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.provider.AlarmClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -37,7 +38,6 @@ import com.zeph.launcher.ui.LauncherViewModel
 import com.zeph.launcher.ui.PauseGateOverlay
 import com.zeph.launcher.ui.RenameAppDialog
 import com.zeph.launcher.ui.SettingsScreen
-import com.zeph.launcher.ui.SmartGlanceSheet
 import com.zeph.launcher.ui.SwipeRightTargetDialog
 import com.zeph.launcher.ui.theme.ZephTheme
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +103,8 @@ class MainActivity : ComponentActivity() {
                     state = uiState,
                     iconCacheVersion = iconCacheVersion,
                     viewModel = viewModel,
+                    onOpenClockApp = ::openClockApp,
+                    onOpenCalendarApp = ::openCalendarApp,
                     onOpenWallpaperPicker = ::openWallpaperPicker,
                     onOpenHomeRoleSettings = { openSystemSettings(Settings.ACTION_HOME_SETTINGS) },
                     onOpenAccessibilitySettings = { openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
@@ -134,6 +136,35 @@ class MainActivity : ComponentActivity() {
         viewModel.onTrimMemory(level)
     }
 
+    private fun openClockApp() {
+        val showAlarms = Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { startActivity(showAlarms) }.isSuccess) return
+
+        val clockPackages = listOf(
+            "com.sec.android.app.clockpackage",
+            "com.google.android.deskclock",
+            "com.android.deskclock"
+        )
+        val fallback = clockPackages.firstNotNullOfOrNull { pkg ->
+            packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        if (fallback == null || runCatching { startActivity(fallback) }.isFailure) {
+            viewModel.showBanner("No clock app found")
+        }
+    }
+
+    private fun openCalendarApp() {
+        val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }
+            .onFailure { viewModel.showBanner("No calendar app found") }
+    }
+
     private fun openWallpaperPicker() {
         val picker = Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Choose Wallpaper").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -155,6 +186,8 @@ private fun ZephRootContent(
     state: com.zeph.launcher.ui.LauncherUiState,
     iconCacheVersion: Int,
     viewModel: LauncherViewModel,
+    onOpenClockApp: () -> Unit,
+    onOpenCalendarApp: () -> Unit,
     onOpenWallpaperPicker: () -> Unit,
     onOpenHomeRoleSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
@@ -184,7 +217,8 @@ private fun ZephRootContent(
                     onAppLongClick = viewModel::openContextMenu,
                     onAppSwipeRight = viewModel::onAppSwipedRight,
                     onOpenDrawer = viewModel::openDrawer,
-                    onOpenGlance = viewModel::openGlance,
+                    onOpenClockApp = onOpenClockApp,
+                    onOpenCalendarApp = onOpenCalendarApp,
                     onOpenSettings = viewModel::openSettings,
                     onDoubleTapLock = { viewModel.performLockScreen() },
                     onSwipeDownNotifications = { viewModel.performExpandNotifications() },
@@ -207,12 +241,8 @@ private fun ZephRootContent(
                     onSubmitSearch = viewModel::launchTopSearchMatch,
                     onAppClick = viewModel::onAppClicked,
                     onAppLongClick = viewModel::openContextMenu,
-                    onClose = viewModel::resetToHome
+                    onOpenSettings = viewModel::openSettings
                 )
-            }
-
-            LauncherSurface.GLANCE -> {
-                SmartGlanceSheet(onClose = viewModel::resetToHome)
             }
 
             LauncherSurface.SETTINGS -> {

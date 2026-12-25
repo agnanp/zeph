@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,8 +59,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,9 +72,6 @@ import com.zeph.launcher.ui.gestures.OneUiSafeGestures
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun HomeScreen(
@@ -91,7 +85,8 @@ fun HomeScreen(
     onAppLongClick: (DisplayApp) -> Unit,
     onAppSwipeRight: (DisplayApp) -> Unit,
     onOpenDrawer: () -> Unit,
-    onOpenGlance: () -> Unit,
+    onOpenClockApp: () -> Unit,
+    onOpenCalendarApp: () -> Unit,
     onOpenSettings: () -> Unit,
     onDoubleTapLock: () -> Unit,
     onSwipeDownNotifications: () -> Unit,
@@ -160,7 +155,6 @@ fun HomeScreen(
                         OneUiSafeGestures.HomeSwipeDirection.UP -> onOpenDrawer()
                         OneUiSafeGestures.HomeSwipeDirection.DOWN_SINGLE -> onSwipeDownNotifications()
                         OneUiSafeGestures.HomeSwipeDirection.DOWN_TWO_FINGER -> onTwoFingerSwipeDownQuickSettings()
-                        OneUiSafeGestures.HomeSwipeDirection.RIGHT -> onOpenGlance()
                         OneUiSafeGestures.HomeSwipeDirection.NONE -> Unit
                     }
                 }
@@ -172,12 +166,11 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(horizontal = 28.dp, vertical = 20.dp)
         ) {
-            // Minimalist Clock / Date Header — tap to open Smart Glance
+            // Minimalist Clock / Date Header — tap clock for Alarms, tap date for Calendar
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp)
-                    .clickable(onClick = onOpenGlance)
                     .testTag("home_clock_header")
             ) {
                 Text(
@@ -187,26 +180,38 @@ fun HomeScreen(
                         lineHeight = 72.sp,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenClockApp)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        letterSpacing = 0.4.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenCalendarApp)
+                        .padding(end = 8.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            letterSpacing = 0.4.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            // Calm negative space in middle — double tap to lock screen (rootless via Accessibility)
+            // Calm negative space in middle — double tap to lock screen, long-press for Settings
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onDoubleTap = { onDoubleTapLock() }
+                            onDoubleTap = { onDoubleTapLock() },
+                            onLongPress = { onOpenSettings() }
                         )
                     }
                     .testTag("home_empty_space")
@@ -244,64 +249,36 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Thumb-zone dock: bordered Search pill with vector icon + 48dp circular Settings button
+            // Clean full-width thumb-zone Search pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(bottom = 4.dp)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.50f),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .clickable(onClick = onOpenDrawer)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .testTag("home_search_trigger"),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.50f),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                        .clickable(onClick = onOpenDrawer)
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                        .testTag("home_search_trigger"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SearchGlyphIcon(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Search apps...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.50f),
-                            shape = CircleShape
-                        )
-                        .clickable(onClick = onOpenSettings)
-                        .semantics { contentDescription = "Settings" }
-                        .testTag("home_settings_trigger"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SettingsGearIcon(
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                SearchGlyphIcon(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Search apps...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -453,45 +430,6 @@ internal fun AppIconGlyph(
 }
 
 @Composable
-private fun SettingsGearIcon(
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val stroke = size.minDimension * 0.10f
-        val innerRadius = size.minDimension * 0.17f
-        val ringRadius = size.minDimension * 0.33f
-        val toothOuter = size.minDimension * 0.45f
-
-        drawCircle(
-            color = color,
-            radius = innerRadius,
-            center = center,
-            style = Stroke(width = stroke)
-        )
-        drawCircle(
-            color = color,
-            radius = ringRadius,
-            center = center,
-            style = Stroke(width = stroke)
-        )
-        for (i in 0 until 8) {
-            val angle = (i * 45.0) * PI / 180.0
-            val cosA = cos(angle).toFloat()
-            val sinA = sin(angle).toFloat()
-            drawLine(
-                color = color,
-                start = Offset(center.x + ringRadius * cosA, center.y + ringRadius * sinA),
-                end = Offset(center.x + toothOuter * cosA, center.y + toothOuter * sinA),
-                strokeWidth = stroke * 1.15f,
-                cap = StrokeCap.Round
-            )
-        }
-    }
-}
-
-@Composable
 private fun ChevronRightIcon(
     color: Color,
     modifier: Modifier = Modifier
@@ -512,7 +450,7 @@ private fun ChevronRightIcon(
 }
 
 @Composable
-internal fun rememberMinuteTicker(): Long {
+private fun rememberMinuteTicker(): Long {
     val appContext = LocalContext.current.applicationContext
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 

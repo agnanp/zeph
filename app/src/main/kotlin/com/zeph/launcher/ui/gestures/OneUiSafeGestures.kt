@@ -25,8 +25,7 @@ object OneUiSafeGestures {
         NONE,
         UP,
         DOWN_SINGLE,
-        DOWN_TWO_FINGER,
-        RIGHT
+        DOWN_TWO_FINGER
     }
 
     fun classifyHomeSwipe(
@@ -49,7 +48,6 @@ object OneUiSafeGestures {
             absY > absX && totalDragY <= -thresholdPx -> HomeSwipeDirection.UP
             absY > absX && totalDragY >= thresholdPx && maxPointerCount >= 2 -> HomeSwipeDirection.DOWN_TWO_FINGER
             absY > absX && totalDragY >= thresholdPx -> HomeSwipeDirection.DOWN_SINGLE
-            absX > absY && totalDragX >= thresholdPx -> HomeSwipeDirection.RIGHT
             else -> HomeSwipeDirection.NONE
         }
     }

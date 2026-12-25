@@ -59,6 +59,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,9 @@ import com.zeph.launcher.data.DisplayApp
 import com.zeph.launcher.data.LauncherConstants
 import com.zeph.launcher.data.VisualMode
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private sealed interface DrawerRow {
     val stableKey: String
@@ -97,7 +102,7 @@ fun AppDrawerSheet(
     onSubmitSearch: () -> Unit,
     onAppClick: (DisplayApp) -> Unit,
     onAppLongClick: (DisplayApp) -> Unit,
-    onClose: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -212,7 +217,7 @@ fun AppDrawerSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -262,29 +267,48 @@ fun AppDrawerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable {
-                        if (searchQuery.isNotEmpty()) {
-                            onQueryChange("")
-                        } else {
+            if (searchQuery.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable { onQueryChange("") }
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_close_or_clear"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Clear",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                            shape = CircleShape
+                        )
+                        .clickable {
                             keyboardController?.hide()
-                            onClose()
+                            onOpenSettings()
                         }
-                    }
-                    .padding(horizontal = 12.dp)
-                    .testTag("drawer_close_or_clear"),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (searchQuery.isNotEmpty()) "Clear" else "Close",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                        .semantics { contentDescription = "Settings" }
+                        .testTag("drawer_settings_trigger"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SettingsGearIcon(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
 
@@ -517,5 +541,44 @@ internal fun SearchGlyphIcon(
             strokeWidth = strokeWidth,
             cap = StrokeCap.Round
         )
+    }
+}
+
+@Composable
+private fun SettingsGearIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val stroke = size.minDimension * 0.10f
+        val innerRadius = size.minDimension * 0.17f
+        val ringRadius = size.minDimension * 0.33f
+        val toothOuter = size.minDimension * 0.45f
+
+        drawCircle(
+            color = color,
+            radius = innerRadius,
+            center = center,
+            style = Stroke(width = stroke)
+        )
+        drawCircle(
+            color = color,
+            radius = ringRadius,
+            center = center,
+            style = Stroke(width = stroke)
+        )
+        for (i in 0 until 8) {
+            val angle = (i * 45.0) * PI / 180.0
+            val cosA = cos(angle).toFloat()
+            val sinA = sin(angle).toFloat()
+            drawLine(
+                color = color,
+                start = Offset(center.x + ringRadius * cosA, center.y + ringRadius * sinA),
+                end = Offset(center.x + toothOuter * cosA, center.y + toothOuter * sinA),
+                strokeWidth = stroke * 1.15f,
+                cap = StrokeCap.Round
+            )
+        }
     }
 }
