@@ -443,7 +443,7 @@ fun AppDrawerSheet(
 }
 
 @Composable
-private fun SearchGlyphIcon(
+internal fun SearchGlyphIcon(
     color: Color,
     modifier: Modifier = Modifier
 ) {

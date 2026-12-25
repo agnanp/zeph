@@ -6,9 +6,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,21 +41,33 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.zeph.launcher.data.AppInfo
 import com.zeph.launcher.data.DisplayApp
 import com.zeph.launcher.data.VisualMode
@@ -59,6 +75,9 @@ import com.zeph.launcher.ui.gestures.OneUiSafeGestures
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun HomeScreen(
@@ -92,7 +111,7 @@ fun HomeScreen(
     }
 
     val homeBackground = if (showWallpaper) {
-        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f)
+        Color.Black.copy(alpha = 0.42f)
     } else {
         MaterialTheme.colorScheme.background
     }
@@ -103,7 +122,7 @@ fun HomeScreen(
             .drawBehind {
                 drawRect(
                     color = homeBackground,
-                    blendMode = androidx.compose.ui.graphics.BlendMode.Src
+                    blendMode = BlendMode.Src
                 )
             }
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -153,23 +172,29 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(horizontal = 28.dp, vertical = 20.dp)
         ) {
-            // Minimalist Clock / Date Header
+            // Minimalist Clock / Date Header — tap to open Smart Glance
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
+                    .padding(top = 16.dp)
                     .clickable(onClick = onOpenGlance)
                     .testTag("home_clock_header")
             ) {
                 Text(
                     text = timeText,
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 68.sp,
+                        lineHeight = 72.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = dateText.uppercase(Locale.getDefault()),
-                    style = MaterialTheme.typography.labelMedium,
+                    text = dateText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        letterSpacing = 0.4.sp
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -192,7 +217,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("pinned_apps_list"),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (pinnedApps.isEmpty()) {
                     Text(
@@ -217,47 +242,64 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Thumb-zone minimal action bar: Instant Search trigger + Settings trigger
+            // Thumb-zone dock: bordered Search pill with vector icon + 48dp circular Settings button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 6.dp),
+                    .padding(bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.50f),
+                            shape = RoundedCornerShape(24.dp)
+                        )
                         .clickable(onClick = onOpenDrawer)
-                        .padding(horizontal = 18.dp, vertical = 13.dp)
-                        .testTag("home_search_trigger")
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .testTag("home_search_trigger"),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    SearchGlyphIcon(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Search apps...",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.50f),
+                            shape = CircleShape
+                        )
                         .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 16.dp, vertical = 13.dp)
                         .semantics { contentDescription = "Settings" }
-                        .testTag("home_settings_trigger")
+                        .testTag("home_settings_trigger"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                    SettingsGearIcon(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -278,13 +320,15 @@ private fun PinnedAppRow(
     onSwipeRight: () -> Unit
 ) {
     val density = LocalDensity.current
-    val glyphSizePx = remember(density) { with(density) { 24.dp.roundToPx() } }
+    val iconSizeDp = 26.dp
+    val glyphSizePx = remember(density) { with(density) { iconSizeDp.roundToPx() } }
     var dragAccumulator by remember(app.key) { mutableFloatStateOf(0f) }
     val swipeThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
@@ -307,8 +351,9 @@ private fun PinnedAppRow(
                     }
                 )
             }
-            .padding(vertical = 8.dp, horizontal = 4.dp)
-            .testTag("pinned_app_${app.info.packageName}")
+            .padding(vertical = 8.dp, horizontal = 2.dp)
+            .testTag("pinned_app_${app.info.packageName}"),
+        verticalArrangement = Arrangement.Center
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -322,13 +367,20 @@ private fun PinnedAppRow(
                     glyphSizePx = glyphSizePx,
                     getCachedGlyphBitmap = getCachedGlyphBitmap,
                     loadGlyphBitmap = loadGlyphBitmap,
-                    reserveSpaceWhenNull = false
+                    reserveSpaceWhenNull = false,
+                    iconSizeDp = iconSizeDp,
+                    gapDp = 16.dp
                 )
             }
 
             Text(
                 text = app.displayName,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 23.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-0.2).sp
+                ),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -336,10 +388,11 @@ private fun PinnedAppRow(
             )
 
             if (app.swipeRightTarget != null) {
-                Text(
-                    text = "→",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                ChevronRightIcon(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .size(14.dp)
                 )
             }
         }
@@ -354,7 +407,7 @@ private fun PinnedAppRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(
-                    start = if (visualMode != VisualMode.TYPOGRAPHIC) 38.dp else 0.dp,
+                    start = if (visualMode != VisualMode.TYPOGRAPHIC) 42.dp else 0.dp,
                     top = 2.dp
                 )
             )
@@ -370,10 +423,12 @@ internal fun AppIconGlyph(
     glyphSizePx: Int,
     getCachedGlyphBitmap: (AppInfo, Int, Boolean) -> Bitmap?,
     loadGlyphBitmap: suspend (AppInfo, Int, Boolean) -> Bitmap?,
-    reserveSpaceWhenNull: Boolean
+    reserveSpaceWhenNull: Boolean,
+    iconSizeDp: Dp = 24.dp,
+    gapDp: Dp = 14.dp
 ) {
     val monochrome = visualMode == VisualMode.MINIMAL_GLYPH
-    val glyph by androidx.compose.runtime.produceState(
+    val glyph by produceState(
         initialValue = getCachedGlyphBitmap(app.info, glyphSizePx, monochrome),
         key1 = app.key,
         key2 = glyphSizePx,
@@ -388,12 +443,71 @@ internal fun AppIconGlyph(
             bitmap = glyph!!.asImageBitmap(),
             contentDescription = null,
             modifier = Modifier
-                .size(24.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .size(iconSizeDp)
+                .clip(RoundedCornerShape(7.dp))
         )
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(gapDp))
     } else if (reserveSpaceWhenNull) {
-        Spacer(modifier = Modifier.width(38.dp))
+        Spacer(modifier = Modifier.width(iconSizeDp + gapDp))
+    }
+}
+
+@Composable
+private fun SettingsGearIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val stroke = size.minDimension * 0.10f
+        val innerRadius = size.minDimension * 0.17f
+        val ringRadius = size.minDimension * 0.33f
+        val toothOuter = size.minDimension * 0.45f
+
+        drawCircle(
+            color = color,
+            radius = innerRadius,
+            center = center,
+            style = Stroke(width = stroke)
+        )
+        drawCircle(
+            color = color,
+            radius = ringRadius,
+            center = center,
+            style = Stroke(width = stroke)
+        )
+        for (i in 0 until 8) {
+            val angle = (i * 45.0) * PI / 180.0
+            val cosA = cos(angle).toFloat()
+            val sinA = sin(angle).toFloat()
+            drawLine(
+                color = color,
+                start = Offset(center.x + ringRadius * cosA, center.y + ringRadius * sinA),
+                end = Offset(center.x + toothOuter * cosA, center.y + toothOuter * sinA),
+                strokeWidth = stroke * 1.15f,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChevronRightIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.14f
+        val path = Path().apply {
+            moveTo(size.width * 0.32f, size.height * 0.20f)
+            lineTo(size.width * 0.68f, size.height * 0.50f)
+            lineTo(size.width * 0.32f, size.height * 0.80f)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
     }
 }
 
@@ -413,11 +527,11 @@ internal fun rememberMinuteTicker(): Long {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
-        androidx.core.content.ContextCompat.registerReceiver(
+        ContextCompat.registerReceiver(
             appContext,
             receiver,
             filter,
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
         onDispose {
             runCatching { appContext.unregisterReceiver(receiver) }
