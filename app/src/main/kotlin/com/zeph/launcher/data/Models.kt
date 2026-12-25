@@ -59,6 +59,7 @@ data class AppShortcutItem(
 data class LauncherSettings(
     val visualMode: VisualMode = VisualMode.TYPOGRAPHIC,
     val trueBlackAmoled: Boolean = true,
+    val showWallpaper: Boolean = false,
     val autoLaunchSingleMatch: Boolean = true,
     val pinnedKeys: List<String> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
@@ -75,6 +76,7 @@ data class LauncherBackupData(
     val version: Int = 1,
     val visualMode: String = VisualMode.TYPOGRAPHIC.name,
     val trueBlackAmoled: Boolean = true,
+    val showWallpaper: Boolean = false,
     val autoLaunchSingleMatch: Boolean = true,
     val pinnedKeys: List<String> = emptyList(),
     val hiddenKeys: List<String> = emptyList(),

@@ -98,11 +98,23 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val iconCacheVersion by viewModel.iconCacheVersion.collectAsStateWithLifecycle()
 
+            LaunchedEffect(uiState.settings.showWallpaper) {
+                if (uiState.settings.showWallpaper) {
+                    window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
+                }
+            }
+
             ZephTheme(trueBlackAmoled = uiState.settings.trueBlackAmoled) {
                 ZephRootContent(
                     state = uiState,
                     iconCacheVersion = iconCacheVersion,
                     viewModel = viewModel,
+                    onOpenWallpaperPicker = ::openWallpaperPicker,
                     onOpenHomeRoleSettings = { openSystemSettings(Settings.ACTION_HOME_SETTINGS) },
                     onOpenAccessibilitySettings = { openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
                     onOpenNotificationSettings = { openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
@@ -133,6 +145,14 @@ class MainActivity : ComponentActivity() {
         viewModel.onTrimMemory(level)
     }
 
+    private fun openWallpaperPicker() {
+        val picker = Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Choose Wallpaper").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(picker) }
+            .onFailure { viewModel.showBanner("No wallpaper picker found") }
+    }
+
     private fun openSystemSettings(action: String) {
         val intent = Intent(action).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -146,6 +166,7 @@ private fun ZephRootContent(
     state: com.zeph.launcher.ui.LauncherUiState,
     iconCacheVersion: Int,
     viewModel: LauncherViewModel,
+    onOpenWallpaperPicker: () -> Unit,
     onOpenHomeRoleSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -166,6 +187,7 @@ private fun ZephRootContent(
                 HomeScreen(
                     pinnedApps = state.pinnedApps,
                     visualMode = state.settings.visualMode,
+                    showWallpaper = state.settings.showWallpaper,
                     iconCacheVersion = iconCacheVersion,
                     getCachedGlyphBitmap = viewModel::getCachedGlyphBitmap,
                     loadGlyphBitmap = viewModel::loadGlyphBitmap,
@@ -210,6 +232,8 @@ private fun ZephRootContent(
                     notificationListenerConnected = state.notificationListenerConnected,
                     onSetVisualMode = viewModel::setVisualMode,
                     onSetTrueBlackAmoled = viewModel::setTrueBlackAmoled,
+                    onSetShowWallpaper = viewModel::setShowWallpaper,
+                    onOpenWallpaperPicker = onOpenWallpaperPicker,
                     onSetAutoLaunch = viewModel::setAutoLaunchSingleMatch,
                     onUnhideApp = viewModel::unhideApp,
                     onOpenHomeRoleSettings = onOpenHomeRoleSettings,

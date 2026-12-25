@@ -37,6 +37,8 @@ fun SettingsScreen(
     notificationListenerConnected: Boolean,
     onSetVisualMode: (VisualMode) -> Unit,
     onSetTrueBlackAmoled: (Boolean) -> Unit,
+    onSetShowWallpaper: (Boolean) -> Unit,
+    onOpenWallpaperPicker: () -> Unit,
     onSetAutoLaunch: (Boolean) -> Unit,
     onUnhideApp: (DisplayApp) -> Unit,
     onOpenHomeRoleSettings: () -> Unit,
@@ -99,10 +101,27 @@ fun SettingsScreen(
             )
             SettingsToggleRow(
                 title = "True-Black AMOLED (#000000)",
-                subtitle = "Pure black pixels with One UI Material You accent",
+                subtitle = if (settings.showWallpaper) {
+                    "Applies to Drawer, Glance, and Settings while wallpaper is shown"
+                } else {
+                    "Pure black pixels with One UI Material You accent"
+                },
                 checked = settings.trueBlackAmoled,
                 onCheckedChange = onSetTrueBlackAmoled,
                 testTag = "setting_true_black"
+            )
+            SettingsToggleRow(
+                title = "Show System Wallpaper",
+                subtitle = "Display your Samsung wallpaper behind Home with a subtle dark scrim",
+                checked = settings.showWallpaper,
+                onCheckedChange = onSetShowWallpaper,
+                testTag = "setting_show_wallpaper"
+            )
+            SettingsActionRow(
+                title = "Change Wallpaper",
+                subtitle = "Open system wallpaper picker",
+                onClick = onOpenWallpaperPicker,
+                testTag = "setting_change_wallpaper"
             )
         }
 

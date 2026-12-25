@@ -398,6 +398,10 @@ class LauncherViewModel(
         viewModelScope.launch { preferences.setTrueBlackAmoled(enabled) }
     }
 
+    fun setShowWallpaper(enabled: Boolean) {
+        viewModelScope.launch { preferences.setShowWallpaper(enabled) }
+    }
+
     fun setAutoLaunchSingleMatch(enabled: Boolean) {
         viewModelScope.launch { preferences.setAutoLaunchSingleMatch(enabled) }
     }

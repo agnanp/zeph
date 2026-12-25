@@ -73,6 +73,31 @@ class ZephLauncherInstrumentedTest {
             }.getOrDefault(false)
         }
 
+        composeRule.onNodeWithTag("setting_show_wallpaper").assertIsDisplayed()
+        composeRule.onNodeWithTag("setting_change_wallpaper").assertIsDisplayed()
+
+        // Toggle Show System Wallpaper ON -> verify subtitle updates and Home renders cleanly
+        composeRule.onNodeWithTag("setting_show_wallpaper").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithText("Applies to Drawer, Glance, and Settings while wallpaper is shown")
+                    .assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag("settings_done_button").performClick()
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+
+        // Toggle back OFF so default state is restored
+        composeRule.onNodeWithTag("home_settings_trigger").performClick()
+        composeRule.onNodeWithTag("setting_show_wallpaper").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithText("Pure black pixels with One UI Material You accent")
+                    .assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
         composeRule.onNodeWithTag("settings_done_button").performClick()
         composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
     }

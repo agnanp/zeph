@@ -38,6 +38,7 @@ class LauncherPreferences(
             visualMode = prefs[KEY_VISUAL_MODE]?.let { runCatching { VisualMode.valueOf(it) }.getOrNull() }
                 ?: VisualMode.TYPOGRAPHIC,
             trueBlackAmoled = prefs[KEY_TRUE_BLACK_AMOLED] ?: true,
+            showWallpaper = prefs[KEY_SHOW_WALLPAPER] ?: false,
             autoLaunchSingleMatch = prefs[KEY_AUTO_LAUNCH_SINGLE] ?: true,
             pinnedKeys = decodeOrderedList(prefs[KEY_PINNED_APPS]),
             hiddenKeys = prefs[KEY_HIDDEN_APPS] ?: emptySet(),
@@ -55,6 +56,10 @@ class LauncherPreferences(
 
     suspend fun setTrueBlackAmoled(enabled: Boolean) {
         dataStore.edit { it[KEY_TRUE_BLACK_AMOLED] = enabled }
+    }
+
+    suspend fun setShowWallpaper(enabled: Boolean) {
+        dataStore.edit { it[KEY_SHOW_WALLPAPER] = enabled }
     }
 
     suspend fun setAutoLaunchSingleMatch(enabled: Boolean) {
@@ -156,6 +161,7 @@ class LauncherPreferences(
             version = LauncherConstants.BACKUP_VERSION,
             visualMode = current.visualMode.name,
             trueBlackAmoled = current.trueBlackAmoled,
+            showWallpaper = current.showWallpaper,
             autoLaunchSingleMatch = current.autoLaunchSingleMatch,
             pinnedKeys = current.pinnedKeys,
             hiddenKeys = current.hiddenKeys.sorted(),
@@ -174,6 +180,7 @@ class LauncherPreferences(
         dataStore.edit { prefs ->
             prefs[KEY_VISUAL_MODE] = visualMode.name
             prefs[KEY_TRUE_BLACK_AMOLED] = backup.trueBlackAmoled
+            prefs[KEY_SHOW_WALLPAPER] = backup.showWallpaper
             prefs[KEY_AUTO_LAUNCH_SINGLE] = backup.autoLaunchSingleMatch
             prefs[KEY_PINNED_APPS] = encodeOrderedList(backup.pinnedKeys.take(LauncherConstants.MAX_PINNED_APPS))
             prefs[KEY_HIDDEN_APPS] = backup.hiddenKeys.toSet()
@@ -203,6 +210,7 @@ class LauncherPreferences(
     companion object {
         private val KEY_VISUAL_MODE = stringPreferencesKey("visual_mode")
         private val KEY_TRUE_BLACK_AMOLED = booleanPreferencesKey("true_black_amoled")
+        private val KEY_SHOW_WALLPAPER = booleanPreferencesKey("show_wallpaper")
         private val KEY_AUTO_LAUNCH_SINGLE = booleanPreferencesKey("auto_launch_single")
         private val KEY_PINNED_APPS = stringPreferencesKey("pinned_apps_json")
         private val KEY_HIDDEN_APPS = stringSetPreferencesKey("hidden_apps")

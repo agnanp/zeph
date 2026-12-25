@@ -64,6 +64,7 @@ import java.util.Locale
 fun HomeScreen(
     pinnedApps: List<DisplayApp>,
     visualMode: VisualMode,
+    showWallpaper: Boolean,
     iconCacheVersion: Int,
     getCachedGlyphBitmap: (AppInfo, Int) -> Bitmap?,
     loadGlyphBitmap: suspend (AppInfo, Int) -> Bitmap?,
@@ -90,10 +91,16 @@ fun HomeScreen(
         SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(nowMillis))
     }
 
+    val homeBackground = if (showWallpaper) {
+        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f)
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(homeBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .pointerInput(density) {
                 awaitEachGesture {
