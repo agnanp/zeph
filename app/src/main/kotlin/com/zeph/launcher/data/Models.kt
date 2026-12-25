@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 
 enum class VisualMode {
     TYPOGRAPHIC,
-    MINIMAL_GLYPH
+    MINIMAL_GLYPH,
+    ORIGINAL_ICON
 }
 
 @Immutable

@@ -42,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -66,8 +65,8 @@ fun HomeScreen(
     visualMode: VisualMode,
     showWallpaper: Boolean,
     iconCacheVersion: Int,
-    getCachedGlyphBitmap: (AppInfo, Int) -> Bitmap?,
-    loadGlyphBitmap: suspend (AppInfo, Int) -> Bitmap?,
+    getCachedGlyphBitmap: (AppInfo, Int, Boolean) -> Bitmap?,
+    loadGlyphBitmap: suspend (AppInfo, Int, Boolean) -> Bitmap?,
     onAppClick: (DisplayApp) -> Unit,
     onAppLongClick: (DisplayApp) -> Unit,
     onAppSwipeRight: (DisplayApp) -> Unit,
@@ -266,14 +265,14 @@ private fun PinnedAppRow(
     app: DisplayApp,
     visualMode: VisualMode,
     iconCacheVersion: Int,
-    getCachedGlyphBitmap: (AppInfo, Int) -> Bitmap?,
-    loadGlyphBitmap: suspend (AppInfo, Int) -> Bitmap?,
+    getCachedGlyphBitmap: (AppInfo, Int, Boolean) -> Bitmap?,
+    loadGlyphBitmap: suspend (AppInfo, Int, Boolean) -> Bitmap?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSwipeRight: () -> Unit
 ) {
     val density = LocalDensity.current
-    val glyphSizePx = remember(density) { with(density) { 20.dp.roundToPx() } }
+    val glyphSizePx = remember(density) { with(density) { 24.dp.roundToPx() } }
     var dragAccumulator by remember(app.key) { mutableFloatStateOf(0f) }
     val swipeThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
 
@@ -309,28 +308,16 @@ private fun PinnedAppRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (visualMode == VisualMode.MINIMAL_GLYPH) {
-                val glyph by androidx.compose.runtime.produceState(
-                    initialValue = getCachedGlyphBitmap(app.info, glyphSizePx),
-                    key1 = app.key,
-                    key2 = glyphSizePx,
-                    key3 = iconCacheVersion
-                ) {
-                    if (value == null) {
-                        value = loadGlyphBitmap(app.info, glyphSizePx)
-                    }
-                }
-                if (glyph != null) {
-                    Image(
-                        bitmap = glyph!!.asImageBitmap(),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                }
+            if (visualMode != VisualMode.TYPOGRAPHIC) {
+                AppIconGlyph(
+                    app = app,
+                    visualMode = visualMode,
+                    iconCacheVersion = iconCacheVersion,
+                    glyphSizePx = glyphSizePx,
+                    getCachedGlyphBitmap = getCachedGlyphBitmap,
+                    loadGlyphBitmap = loadGlyphBitmap,
+                    reserveSpaceWhenNull = false
+                )
             }
 
             Text(
@@ -361,11 +348,46 @@ private fun PinnedAppRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(
-                    start = if (visualMode == VisualMode.MINIMAL_GLYPH) 34.dp else 0.dp,
+                    start = if (visualMode != VisualMode.TYPOGRAPHIC) 38.dp else 0.dp,
                     top = 2.dp
                 )
             )
         }
+    }
+}
+
+@Composable
+internal fun AppIconGlyph(
+    app: DisplayApp,
+    visualMode: VisualMode,
+    iconCacheVersion: Int,
+    glyphSizePx: Int,
+    getCachedGlyphBitmap: (AppInfo, Int, Boolean) -> Bitmap?,
+    loadGlyphBitmap: suspend (AppInfo, Int, Boolean) -> Bitmap?,
+    reserveSpaceWhenNull: Boolean
+) {
+    val monochrome = visualMode == VisualMode.MINIMAL_GLYPH
+    val glyph by androidx.compose.runtime.produceState(
+        initialValue = getCachedGlyphBitmap(app.info, glyphSizePx, monochrome),
+        key1 = app.key,
+        key2 = glyphSizePx,
+        key3 = Pair(iconCacheVersion, monochrome)
+    ) {
+        if (value == null) {
+            value = loadGlyphBitmap(app.info, glyphSizePx, monochrome)
+        }
+    }
+    if (glyph != null) {
+        Image(
+            bitmap = glyph!!.asImageBitmap(),
+            contentDescription = null,
+            modifier = Modifier
+                .size(24.dp)
+                .clip(RoundedCornerShape(6.dp))
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+    } else if (reserveSpaceWhenNull) {
+        Spacer(modifier = Modifier.width(38.dp))
     }
 }
 

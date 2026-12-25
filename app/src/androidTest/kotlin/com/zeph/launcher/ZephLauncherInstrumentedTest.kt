@@ -64,6 +64,14 @@ class ZephLauncherInstrumentedTest {
             }.getOrDefault(false)
         }
 
+        composeRule.onNodeWithTag("setting_visual_mode").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithText("Original Icons (text + full-color app icon)").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
         // Toggle back to default Pure Typographic
         composeRule.onNodeWithTag("setting_visual_mode").performClick()
         composeRule.waitUntil(timeoutMillis = 3_000L) {

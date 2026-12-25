@@ -84,16 +84,16 @@ fun SettingsScreen(
         SettingsSection(title = "APPEARANCE") {
             SettingsActionRow(
                 title = "Visual Mode",
-                subtitle = if (settings.visualMode == VisualMode.TYPOGRAPHIC) {
-                    "Pure Typographic (text-only, fastest)"
-                } else {
-                    "Minimal Glyph (text + monochrome icon)"
+                subtitle = when (settings.visualMode) {
+                    VisualMode.TYPOGRAPHIC -> "Pure Typographic (text-only, fastest)"
+                    VisualMode.MINIMAL_GLYPH -> "Minimal Glyph (text + monochrome icon)"
+                    VisualMode.ORIGINAL_ICON -> "Original Icons (text + full-color app icon)"
                 },
                 onClick = {
-                    val next = if (settings.visualMode == VisualMode.TYPOGRAPHIC) {
-                        VisualMode.MINIMAL_GLYPH
-                    } else {
-                        VisualMode.TYPOGRAPHIC
+                    val next = when (settings.visualMode) {
+                        VisualMode.TYPOGRAPHIC -> VisualMode.MINIMAL_GLYPH
+                        VisualMode.MINIMAL_GLYPH -> VisualMode.ORIGINAL_ICON
+                        VisualMode.ORIGINAL_ICON -> VisualMode.TYPOGRAPHIC
                     }
                     onSetVisualMode(next)
                 },

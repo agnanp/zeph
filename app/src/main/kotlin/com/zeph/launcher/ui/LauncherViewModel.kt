@@ -434,11 +434,11 @@ class LauncherViewModel(
         }
     }
 
-    fun getCachedGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? =
-        appRepository.getCachedGlyphBitmap(appInfo, sizePx)
+    fun getCachedGlyphBitmap(appInfo: AppInfo, sizePx: Int, monochrome: Boolean = true): Bitmap? =
+        appRepository.getCachedGlyphBitmap(appInfo, sizePx, monochrome)
 
-    suspend fun loadGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? =
-        appRepository.loadGlyphBitmap(appInfo, sizePx)
+    suspend fun loadGlyphBitmap(appInfo: AppInfo, sizePx: Int, monochrome: Boolean = true): Bitmap? =
+        appRepository.loadGlyphBitmap(appInfo, sizePx, monochrome)
 
     fun clearStatusBanner() {
         statusBannerFlow.value = null
