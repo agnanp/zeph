@@ -1,0 +1,283 @@
+package com.zeph.launcher.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.zeph.launcher.data.DisplayApp
+import com.zeph.launcher.data.LauncherSettings
+import com.zeph.launcher.data.VisualMode
+
+@Composable
+fun SettingsScreen(
+    settings: LauncherSettings,
+    hiddenApps: List<DisplayApp>,
+    accessibilityConnected: Boolean,
+    notificationListenerConnected: Boolean,
+    onSetVisualMode: (VisualMode) -> Unit,
+    onSetTrueBlackAmoled: (Boolean) -> Unit,
+    onSetAutoLaunch: (Boolean) -> Unit,
+    onUnhideApp: (DisplayApp) -> Unit,
+    onOpenHomeRoleSettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp)
+            .testTag("settings_screen"),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Zeph Settings",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Done",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onClose)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("settings_done_button")
+            )
+        }
+
+        SettingsSection(title = "APPEARANCE") {
+            SettingsActionRow(
+                title = "Visual Mode",
+                subtitle = if (settings.visualMode == VisualMode.TYPOGRAPHIC) {
+                    "Pure Typographic (text-only, fastest)"
+                } else {
+                    "Minimal Glyph (text + monochrome icon)"
+                },
+                onClick = {
+                    val next = if (settings.visualMode == VisualMode.TYPOGRAPHIC) {
+                        VisualMode.MINIMAL_GLYPH
+                    } else {
+                        VisualMode.TYPOGRAPHIC
+                    }
+                    onSetVisualMode(next)
+                },
+                testTag = "setting_visual_mode"
+            )
+            SettingsToggleRow(
+                title = "True-Black AMOLED (#000000)",
+                subtitle = "Pure black pixels with One UI Material You accent",
+                checked = settings.trueBlackAmoled,
+                onCheckedChange = onSetTrueBlackAmoled,
+                testTag = "setting_true_black"
+            )
+        }
+
+        SettingsSection(title = "SEARCH & SPEED") {
+            SettingsToggleRow(
+                title = "Zero-Tap Auto-Launch",
+                subtitle = "Launch immediately when fuzzy search narrows to one app",
+                checked = settings.autoLaunchSingleMatch,
+                onCheckedChange = onSetAutoLaunch,
+                testTag = "setting_auto_launch"
+            )
+        }
+
+        SettingsSection(title = "ONE UI 9 & SYSTEM INTEGRATION") {
+            SettingsActionRow(
+                title = "Default Home App",
+                subtitle = "Select Zeph in Settings → Apps → Choose default apps",
+                onClick = onOpenHomeRoleSettings
+            )
+            SettingsActionRow(
+                title = "Rootless Gestures (Accessibility)",
+                subtitle = if (accessibilityConnected) {
+                    "Active — double-tap lock, swipe-down shade, 2-finger Quick Settings"
+                } else {
+                    "Off — tap to enable rootless global actions (24dp edge-safe)"
+                },
+                onClick = onOpenAccessibilitySettings
+            )
+            SettingsActionRow(
+                title = "Inline Notification Peek",
+                subtitle = if (notificationListenerConnected) {
+                    "Active — muted preview line underneath pinned apps"
+                } else {
+                    "Off — tap to grant Notification Access (zero red badges)"
+                },
+                onClick = onOpenNotificationSettings
+            )
+        }
+
+        if (hiddenApps.isNotEmpty()) {
+            SettingsSection(title = "HIDDEN APPS (${hiddenApps.size})") {
+                hiddenApps.forEach { app ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = app.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Unhide",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onUnhideApp(app) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        SettingsSection(title = "LOCAL BACKUP & RESTORE (OFFLINE)") {
+            SettingsActionRow(
+                title = "Export Settings to JSON",
+                subtitle = "Save pinned apps, aliases, hidden apps, and Pause Gate list",
+                onClick = onExportBackup
+            )
+            SettingsActionRow(
+                title = "Import Settings from JSON",
+                subtitle = "Restore a portable local Zeph backup file",
+                onClick = onImportBackup
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Zeph v1.0 • 100% Offline • Android 17 (API 37) • 24dp One UI Edge-Safe",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String? = null
+) {
+    val mod = if (testTag != null) {
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+            .testTag(testTag)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+    }
+    Column(modifier = mod) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
