@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +26,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.zeph.launcher.data.DisplayApp
+import com.zeph.launcher.data.DrawerBackgroundMode
+import com.zeph.launcher.data.LauncherConstants
 import com.zeph.launcher.data.LauncherSettings
 import com.zeph.launcher.data.VisualMode
 
@@ -38,6 +48,8 @@ fun SettingsScreen(
     onSetVisualMode: (VisualMode) -> Unit,
     onSetTrueBlackAmoled: (Boolean) -> Unit,
     onSetShowWallpaper: (Boolean) -> Unit,
+    onSetDrawerBackgroundMode: (DrawerBackgroundMode) -> Unit,
+    onSetDrawerCustomColor: (Long) -> Unit,
     onOpenWallpaperPicker: () -> Unit,
     onSetAutoLaunch: (Boolean) -> Unit,
     onUnhideApp: (DisplayApp) -> Unit,
@@ -99,6 +111,69 @@ fun SettingsScreen(
                 },
                 testTag = "setting_visual_mode"
             )
+            SettingsActionRow(
+                title = "Drawer Background",
+                subtitle = when (settings.drawerBackgroundMode) {
+                    DrawerBackgroundMode.WALLPAPER_GRADIENT -> "Wallpaper Gradient (dynamic accent gradient)"
+                    DrawerBackgroundMode.WALLPAPER -> "System Wallpaper (live wallpaper + dark scrim)"
+                    DrawerBackgroundMode.CUSTOM_COLOR -> {
+                        val name = LauncherConstants.DRAWER_COLOR_PRESETS
+                            .firstOrNull { it.argb == settings.drawerCustomColorArgb }?.name
+                            ?: "Custom"
+                        "Custom Color ($name)"
+                    }
+                    DrawerBackgroundMode.SOLID_BLACK -> "Solid Black (AMOLED #000000)"
+                },
+                onClick = {
+                    val next = when (settings.drawerBackgroundMode) {
+                        DrawerBackgroundMode.WALLPAPER_GRADIENT -> DrawerBackgroundMode.WALLPAPER
+                        DrawerBackgroundMode.WALLPAPER -> DrawerBackgroundMode.CUSTOM_COLOR
+                        DrawerBackgroundMode.CUSTOM_COLOR -> DrawerBackgroundMode.SOLID_BLACK
+                        DrawerBackgroundMode.SOLID_BLACK -> DrawerBackgroundMode.WALLPAPER_GRADIENT
+                    }
+                    onSetDrawerBackgroundMode(next)
+                },
+                testTag = "setting_drawer_background"
+            )
+            if (settings.drawerBackgroundMode == DrawerBackgroundMode.CUSTOM_COLOR) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 2.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LauncherConstants.DRAWER_COLOR_PRESETS.forEach { preset ->
+                        val selected = settings.drawerCustomColorArgb == preset.argb
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { onSetDrawerCustomColor(preset.argb) }
+                                .semantics { contentDescription = preset.name }
+                                .testTag("drawer_color_${preset.name}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(preset.argb))
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outline
+                                        },
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
             SettingsToggleRow(
                 title = "True-Black AMOLED (#000000)",
                 subtitle = if (settings.showWallpaper) {

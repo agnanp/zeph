@@ -402,6 +402,14 @@ class LauncherViewModel(
         viewModelScope.launch { preferences.setShowWallpaper(enabled) }
     }
 
+    fun setDrawerBackgroundMode(mode: com.zeph.launcher.data.DrawerBackgroundMode) {
+        viewModelScope.launch { preferences.setDrawerBackgroundMode(mode) }
+    }
+
+    fun setDrawerCustomColor(argb: Long) {
+        viewModelScope.launch { preferences.setDrawerCustomColor(argb) }
+    }
+
     fun setAutoLaunchSingleMatch(enabled: Boolean) {
         viewModelScope.launch { preferences.setAutoLaunchSingleMatch(enabled) }
     }

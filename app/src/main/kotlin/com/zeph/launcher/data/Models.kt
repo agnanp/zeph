@@ -9,6 +9,19 @@ enum class VisualMode {
     ORIGINAL_ICON
 }
 
+enum class DrawerBackgroundMode {
+    WALLPAPER_GRADIENT,
+    WALLPAPER,
+    CUSTOM_COLOR,
+    SOLID_BLACK
+}
+
+@Immutable
+data class DrawerColorPreset(
+    val name: String,
+    val argb: Long
+)
+
 @Immutable
 data class AppInfo(
     val packageName: String,
@@ -61,6 +74,8 @@ data class LauncherSettings(
     val visualMode: VisualMode = VisualMode.TYPOGRAPHIC,
     val trueBlackAmoled: Boolean = true,
     val showWallpaper: Boolean = false,
+    val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.WALLPAPER_GRADIENT,
+    val drawerCustomColorArgb: Long = 0xFF0B1324L,
     val autoLaunchSingleMatch: Boolean = true,
     val pinnedKeys: List<String> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
@@ -78,6 +93,8 @@ data class LauncherBackupData(
     val visualMode: String = VisualMode.TYPOGRAPHIC.name,
     val trueBlackAmoled: Boolean = true,
     val showWallpaper: Boolean = false,
+    val drawerBackgroundMode: String = DrawerBackgroundMode.WALLPAPER_GRADIENT.name,
+    val drawerCustomColorArgb: Long = 0xFF0B1324L,
     val autoLaunchSingleMatch: Boolean = true,
     val pinnedKeys: List<String> = emptyList(),
     val hiddenKeys: List<String> = emptyList(),
@@ -100,6 +117,15 @@ object LauncherConstants {
     const val PAUSE_GATE_SECONDS = 3
     const val SWIPE_TARGET_APP_PREFIX = "app:"
     const val SWIPE_TARGET_SHORTCUT_PREFIX = "shortcut:"
+
+    val DRAWER_COLOR_PRESETS: List<DrawerColorPreset> = listOf(
+        DrawerColorPreset("Midnight Navy", 0xFF0B1324L),
+        DrawerColorPreset("Obsidian Slate", 0xFF101318L),
+        DrawerColorPreset("Deep Forest", 0xFF0A1A14L),
+        DrawerColorPreset("Cosmic Plum", 0xFF170F24L),
+        DrawerColorPreset("Burgundy Velvet", 0xFF1E0D14L),
+        DrawerColorPreset("Warm Espresso", 0xFF1A130EL)
+    )
 
     fun encodeShortcutTarget(packageName: String, shortcutId: String, userSerial: Long): String =
         "$SWIPE_TARGET_SHORTCUT_PREFIX$packageName|$shortcutId|$userSerial"

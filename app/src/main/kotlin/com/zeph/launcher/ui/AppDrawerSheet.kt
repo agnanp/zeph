@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -86,6 +87,8 @@ fun AppDrawerSheet(
     apps: List<DisplayApp>,
     searchQuery: String,
     visualMode: VisualMode,
+    drawerBackgroundMode: com.zeph.launcher.data.DrawerBackgroundMode,
+    drawerCustomColorArgb: Long,
     iconCacheVersion: Int,
     autoLaunchEnabled: Boolean,
     getCachedGlyphBitmap: (AppInfo, Int, Boolean) -> Bitmap?,
@@ -147,10 +150,60 @@ fun AppDrawerSheet(
     var activeScrubLetter by remember { mutableStateOf<Char?>(null) }
     var railHeightPx by remember { mutableStateOf(1) }
 
+    val colorScheme = MaterialTheme.colorScheme
+    val activeBrush = remember(drawerBackgroundMode, colorScheme, drawerCustomColorArgb) {
+        when (drawerBackgroundMode) {
+            com.zeph.launcher.data.DrawerBackgroundMode.WALLPAPER_GRADIENT -> {
+                val topTint = Color(
+                    red = (colorScheme.primaryContainer.red * 0.42f + 0.03f).coerceIn(0f, 1f),
+                    green = (colorScheme.primaryContainer.green * 0.42f + 0.03f).coerceIn(0f, 1f),
+                    blue = (colorScheme.primaryContainer.blue * 0.42f + 0.04f).coerceIn(0f, 1f),
+                    alpha = 1f
+                )
+                val midTint = Color(
+                    red = (colorScheme.secondaryContainer.red * 0.22f + 0.02f).coerceIn(0f, 1f),
+                    green = (colorScheme.secondaryContainer.green * 0.22f + 0.02f).coerceIn(0f, 1f),
+                    blue = (colorScheme.secondaryContainer.blue * 0.22f + 0.03f).coerceIn(0f, 1f),
+                    alpha = 1f
+                )
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(topTint, midTint, Color(0xFF040406))
+                )
+            }
+            com.zeph.launcher.data.DrawerBackgroundMode.CUSTOM_COLOR -> {
+                val base = Color(0xFF000000L or (drawerCustomColorArgb and 0x00FFFFFFL))
+                val deeper = Color(
+                    red = base.red * 0.55f,
+                    green = base.green * 0.55f,
+                    blue = base.blue * 0.55f,
+                    alpha = 1f
+                )
+                androidx.compose.ui.graphics.Brush.verticalGradient(colors = listOf(base, deeper))
+            }
+            com.zeph.launcher.data.DrawerBackgroundMode.WALLPAPER,
+            com.zeph.launcher.data.DrawerBackgroundMode.SOLID_BLACK -> null
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .drawBehind {
+                when {
+                    activeBrush != null -> drawRect(
+                        brush = activeBrush,
+                        blendMode = androidx.compose.ui.graphics.BlendMode.Src
+                    )
+                    drawerBackgroundMode == com.zeph.launcher.data.DrawerBackgroundMode.WALLPAPER -> drawRect(
+                        color = Color.Black.copy(alpha = 0.68f),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.Src
+                    )
+                    else -> drawRect(
+                        color = colorScheme.background,
+                        blendMode = androidx.compose.ui.graphics.BlendMode.Src
+                    )
+                }
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
             .testTag("app_drawer_sheet")

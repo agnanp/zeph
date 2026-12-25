@@ -106,6 +106,33 @@ class ZephLauncherInstrumentedTest {
                 true
             }.getOrDefault(false)
         }
+        // Verify Drawer Background cycles through Wallpaper, Custom Color (with swatches), Solid Black, and back
+        composeRule.onNodeWithTag("setting_drawer_background").assertIsDisplayed()
+        composeRule.onNodeWithTag("setting_drawer_background").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithText("System Wallpaper (live wallpaper + dark scrim)").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag("setting_drawer_background").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("drawer_color_Deep Forest").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag("drawer_color_Deep Forest").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithText("Custom Color (Deep Forest)").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        // Cycle back to default Wallpaper Gradient
+        composeRule.onNodeWithTag("setting_drawer_background").performClick()
+        composeRule.onNodeWithTag("setting_drawer_background").performClick()
+
         composeRule.onNodeWithTag("settings_done_button").performClick()
         composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
     }

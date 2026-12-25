@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -39,6 +40,10 @@ class LauncherPreferences(
                 ?: VisualMode.TYPOGRAPHIC,
             trueBlackAmoled = prefs[KEY_TRUE_BLACK_AMOLED] ?: true,
             showWallpaper = prefs[KEY_SHOW_WALLPAPER] ?: false,
+            drawerBackgroundMode = prefs[KEY_DRAWER_BG_MODE]
+                ?.let { runCatching { DrawerBackgroundMode.valueOf(it) }.getOrNull() }
+                ?: DrawerBackgroundMode.WALLPAPER_GRADIENT,
+            drawerCustomColorArgb = prefs[KEY_DRAWER_CUSTOM_COLOR] ?: 0xFF0B1324L,
             autoLaunchSingleMatch = prefs[KEY_AUTO_LAUNCH_SINGLE] ?: true,
             pinnedKeys = decodeOrderedList(prefs[KEY_PINNED_APPS]),
             hiddenKeys = prefs[KEY_HIDDEN_APPS] ?: emptySet(),
@@ -60,6 +65,14 @@ class LauncherPreferences(
 
     suspend fun setShowWallpaper(enabled: Boolean) {
         dataStore.edit { it[KEY_SHOW_WALLPAPER] = enabled }
+    }
+
+    suspend fun setDrawerBackgroundMode(mode: DrawerBackgroundMode) {
+        dataStore.edit { it[KEY_DRAWER_BG_MODE] = mode.name }
+    }
+
+    suspend fun setDrawerCustomColor(argb: Long) {
+        dataStore.edit { it[KEY_DRAWER_CUSTOM_COLOR] = 0xFF000000L or (argb and 0x00FFFFFFL) }
     }
 
     suspend fun setAutoLaunchSingleMatch(enabled: Boolean) {
@@ -162,6 +175,8 @@ class LauncherPreferences(
             visualMode = current.visualMode.name,
             trueBlackAmoled = current.trueBlackAmoled,
             showWallpaper = current.showWallpaper,
+            drawerBackgroundMode = current.drawerBackgroundMode.name,
+            drawerCustomColorArgb = current.drawerCustomColorArgb,
             autoLaunchSingleMatch = current.autoLaunchSingleMatch,
             pinnedKeys = current.pinnedKeys,
             hiddenKeys = current.hiddenKeys.sorted(),
@@ -177,10 +192,14 @@ class LauncherPreferences(
         require(backup.schema == LauncherConstants.BACKUP_SCHEMA) { "Not a Zeph backup file" }
         require(backup.version == LauncherConstants.BACKUP_VERSION) { "Unsupported backup version: ${backup.version}" }
         val visualMode = runCatching { VisualMode.valueOf(backup.visualMode) }.getOrDefault(VisualMode.TYPOGRAPHIC)
+        val drawerBgMode = runCatching { DrawerBackgroundMode.valueOf(backup.drawerBackgroundMode) }
+            .getOrDefault(DrawerBackgroundMode.WALLPAPER_GRADIENT)
         dataStore.edit { prefs ->
             prefs[KEY_VISUAL_MODE] = visualMode.name
             prefs[KEY_TRUE_BLACK_AMOLED] = backup.trueBlackAmoled
             prefs[KEY_SHOW_WALLPAPER] = backup.showWallpaper
+            prefs[KEY_DRAWER_BG_MODE] = drawerBgMode.name
+            prefs[KEY_DRAWER_CUSTOM_COLOR] = 0xFF000000L or (backup.drawerCustomColorArgb and 0x00FFFFFFL)
             prefs[KEY_AUTO_LAUNCH_SINGLE] = backup.autoLaunchSingleMatch
             prefs[KEY_PINNED_APPS] = encodeOrderedList(backup.pinnedKeys.take(LauncherConstants.MAX_PINNED_APPS))
             prefs[KEY_HIDDEN_APPS] = backup.hiddenKeys.toSet()
@@ -211,6 +230,8 @@ class LauncherPreferences(
         private val KEY_VISUAL_MODE = stringPreferencesKey("visual_mode")
         private val KEY_TRUE_BLACK_AMOLED = booleanPreferencesKey("true_black_amoled")
         private val KEY_SHOW_WALLPAPER = booleanPreferencesKey("show_wallpaper")
+        private val KEY_DRAWER_BG_MODE = stringPreferencesKey("drawer_background_mode")
+        private val KEY_DRAWER_CUSTOM_COLOR = longPreferencesKey("drawer_custom_color_argb")
         private val KEY_AUTO_LAUNCH_SINGLE = booleanPreferencesKey("auto_launch_single")
         private val KEY_PINNED_APPS = stringPreferencesKey("pinned_apps_json")
         private val KEY_HIDDEN_APPS = stringSetPreferencesKey("hidden_apps")
