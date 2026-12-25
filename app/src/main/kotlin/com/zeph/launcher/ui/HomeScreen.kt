@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -99,7 +100,12 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(homeBackground)
+            .drawBehind {
+                drawRect(
+                    color = homeBackground,
+                    blendMode = androidx.compose.ui.graphics.BlendMode.Src
+                )
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .pointerInput(density) {
                 awaitEachGesture {

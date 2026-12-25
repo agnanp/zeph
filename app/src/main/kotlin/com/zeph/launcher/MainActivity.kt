@@ -98,17 +98,6 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val iconCacheVersion by viewModel.iconCacheVersion.collectAsStateWithLifecycle()
 
-            LaunchedEffect(uiState.settings.showWallpaper) {
-                if (uiState.settings.showWallpaper) {
-                    window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-                } else {
-                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
-                }
-            }
-
             ZephTheme(trueBlackAmoled = uiState.settings.trueBlackAmoled) {
                 ZephRootContent(
                     state = uiState,
