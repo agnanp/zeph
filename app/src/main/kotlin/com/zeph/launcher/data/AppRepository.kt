@@ -134,19 +134,23 @@ class AppRepository(
         return result
     }
 
-    fun getGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? {
-        val la = launcherApps ?: return null
-        val um = userManager ?: return null
-        return iconCache.getOrLoad(appInfo.key, sizePx) {
-            val userHandle = um.getUserForSerialNumber(appInfo.userSerial) ?: Process.myUserHandle()
-            val intent = Intent(Intent.ACTION_MAIN).apply {
-                component = ComponentName(appInfo.packageName, appInfo.activityName)
+    fun getCachedGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? =
+        iconCache.getCached(appInfo.key, sizePx)
+
+    suspend fun loadGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val la = launcherApps ?: return@withContext null
+            val um = userManager ?: return@withContext null
+            iconCache.getOrLoad(appInfo.key, sizePx) {
+                val userHandle = um.getUserForSerialNumber(appInfo.userSerial) ?: Process.myUserHandle()
+                val intent = Intent(Intent.ACTION_MAIN).apply {
+                    component = ComponentName(appInfo.packageName, appInfo.activityName)
+                }
+                runCatching {
+                    la.resolveActivity(intent, userHandle)?.getIcon(0)
+                }.getOrNull()
             }
-            runCatching {
-                la.resolveActivity(intent, userHandle)?.getIcon(0)
-            }.getOrNull()
         }
-    }
 
     fun launchApp(appInfo: AppInfo): Boolean {
         val la = launcherApps ?: return false

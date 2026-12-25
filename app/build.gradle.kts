@@ -84,7 +84,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
 
-  // Instrumented test runners
+  // Instrumented test runners (espresso-core 3.7.0 required by compose-ui-test-junit4 on API 37)
   androidTestImplementation(libs.androidx.test.core)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)

@@ -152,7 +152,8 @@ class LauncherPreferences(
     suspend fun exportBackupJson(): String {
         val current = settingsFlow.first()
         val backup = LauncherBackupData(
-            version = 1,
+            schema = LauncherConstants.BACKUP_SCHEMA,
+            version = LauncherConstants.BACKUP_VERSION,
             visualMode = current.visualMode.name,
             trueBlackAmoled = current.trueBlackAmoled,
             autoLaunchSingleMatch = current.autoLaunchSingleMatch,
@@ -167,6 +168,8 @@ class LauncherPreferences(
 
     suspend fun importBackupJson(rawJson: String): Result<Unit> = runCatching {
         val backup = json.decodeFromString<LauncherBackupData>(rawJson)
+        require(backup.schema == LauncherConstants.BACKUP_SCHEMA) { "Not a Zeph backup file" }
+        require(backup.version == LauncherConstants.BACKUP_VERSION) { "Unsupported backup version: ${backup.version}" }
         val visualMode = runCatching { VisualMode.valueOf(backup.visualMode) }.getOrDefault(VisualMode.TYPOGRAPHIC)
         dataStore.edit { prefs ->
             prefs[KEY_VISUAL_MODE] = visualMode.name

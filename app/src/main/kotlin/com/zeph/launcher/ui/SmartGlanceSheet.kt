@@ -48,13 +48,13 @@ fun SmartGlanceSheet(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val now = remember { Date() }
-    val timeText = remember(now, context) {
+    val nowMillis = rememberMinuteTicker()
+    val timeText = remember(nowMillis, context) {
         val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-        SimpleDateFormat(pattern, Locale.getDefault()).format(now)
+        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(nowMillis))
     }
-    val dateText = remember(now) {
-        SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now)
+    val dateText = remember(nowMillis) {
+        SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(nowMillis))
     }
     val batteryLevel = remember(context) {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager

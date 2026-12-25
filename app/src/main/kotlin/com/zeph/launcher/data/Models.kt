@@ -71,6 +71,7 @@ data class LauncherSettings(
 
 @Serializable
 data class LauncherBackupData(
+    val schema: String,
     val version: Int = 1,
     val visualMode: String = VisualMode.TYPOGRAPHIC.name,
     val trueBlackAmoled: Boolean = true,
@@ -82,10 +83,33 @@ data class LauncherBackupData(
     val swipeRightTargets: Map<String, String> = emptyMap()
 )
 
+data class ParsedShortcutTarget(
+    val packageName: String,
+    val shortcutId: String,
+    val userSerial: Long
+)
+
 object LauncherConstants {
+    const val BACKUP_SCHEMA = "zeph-launcher-backup"
+    const val BACKUP_VERSION = 1
     const val MAX_PINNED_APPS = 7
     const val EDGE_DEAD_ZONE_DP = 24f
     const val PAUSE_GATE_SECONDS = 3
     const val SWIPE_TARGET_APP_PREFIX = "app:"
     const val SWIPE_TARGET_SHORTCUT_PREFIX = "shortcut:"
+
+    fun encodeShortcutTarget(packageName: String, shortcutId: String, userSerial: Long): String =
+        "$SWIPE_TARGET_SHORTCUT_PREFIX$packageName|$shortcutId|$userSerial"
+
+    fun parseShortcutTarget(encoded: String): ParsedShortcutTarget? {
+        if (!encoded.startsWith(SWIPE_TARGET_SHORTCUT_PREFIX)) return null
+        val payload = encoded.removePrefix(SWIPE_TARGET_SHORTCUT_PREFIX)
+        val firstPipe = payload.indexOf('|')
+        val lastPipe = payload.lastIndexOf('|')
+        if (firstPipe <= 0 || lastPipe <= firstPipe + 1 || lastPipe >= payload.lastIndex) return null
+        val packageName = payload.substring(0, firstPipe)
+        val shortcutId = payload.substring(firstPipe + 1, lastPipe)
+        val userSerial = payload.substring(lastPipe + 1).toLongOrNull() ?: return null
+        return ParsedShortcutTarget(packageName, shortcutId, userSerial)
+    }
 }

@@ -65,7 +65,8 @@ fun HomeScreen(
     pinnedApps: List<DisplayApp>,
     visualMode: VisualMode,
     iconCacheVersion: Int,
-    getGlyphBitmap: (AppInfo, Int) -> Bitmap?,
+    getCachedGlyphBitmap: (AppInfo, Int) -> Bitmap?,
+    loadGlyphBitmap: suspend (AppInfo, Int) -> Bitmap?,
     onAppClick: (DisplayApp) -> Unit,
     onAppLongClick: (DisplayApp) -> Unit,
     onAppSwipeRight: (DisplayApp) -> Unit,
@@ -194,7 +195,8 @@ fun HomeScreen(
                             app = app,
                             visualMode = visualMode,
                             iconCacheVersion = iconCacheVersion,
-                            getGlyphBitmap = getGlyphBitmap,
+                            getCachedGlyphBitmap = getCachedGlyphBitmap,
+                            loadGlyphBitmap = loadGlyphBitmap,
                             onClick = { onAppClick(app) },
                             onLongClick = { onAppLongClick(app) },
                             onSwipeRight = { onAppSwipeRight(app) }
@@ -257,7 +259,8 @@ private fun PinnedAppRow(
     app: DisplayApp,
     visualMode: VisualMode,
     iconCacheVersion: Int,
-    getGlyphBitmap: (AppInfo, Int) -> Bitmap?,
+    getCachedGlyphBitmap: (AppInfo, Int) -> Bitmap?,
+    loadGlyphBitmap: suspend (AppInfo, Int) -> Bitmap?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSwipeRight: () -> Unit
@@ -300,12 +303,19 @@ private fun PinnedAppRow(
             modifier = Modifier.fillMaxWidth()
         ) {
             if (visualMode == VisualMode.MINIMAL_GLYPH) {
-                val glyph = remember(app.key, glyphSizePx, iconCacheVersion) {
-                    getGlyphBitmap(app.info, glyphSizePx)
+                val glyph by androidx.compose.runtime.produceState(
+                    initialValue = getCachedGlyphBitmap(app.info, glyphSizePx),
+                    key1 = app.key,
+                    key2 = glyphSizePx,
+                    key3 = iconCacheVersion
+                ) {
+                    if (value == null) {
+                        value = loadGlyphBitmap(app.info, glyphSizePx)
+                    }
                 }
                 if (glyph != null) {
                     Image(
-                        bitmap = glyph.asImageBitmap(),
+                        bitmap = glyph!!.asImageBitmap(),
                         contentDescription = null,
                         colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
                         modifier = Modifier
@@ -353,7 +363,7 @@ private fun PinnedAppRow(
 }
 
 @Composable
-private fun rememberMinuteTicker(): Long {
+internal fun rememberMinuteTicker(): Long {
     val appContext = LocalContext.current.applicationContext
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 

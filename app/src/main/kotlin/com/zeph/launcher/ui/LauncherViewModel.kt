@@ -74,6 +74,7 @@ class LauncherViewModel(
     private val statusBannerFlow = MutableStateFlow<String?>(null)
 
     private var lastAutoLaunchedQuery: String? = null
+    private var previousQueryLength: Int = 0
 
     private val coreDataFlow = combine(
         appRepository.apps,
@@ -150,6 +151,24 @@ class LauncherViewModel(
             val installed = appRepository.apps.first { it.isNotEmpty() }
             preferences.setPinnedKeysIfEmpty(installed.take(5).map { it.key })
         }
+        // Single-pass auto-launch observer reusing uiState.filteredDrawerApps
+        viewModelScope.launch {
+            uiState.collect { state ->
+                val query = state.searchQuery
+                if (
+                    state.surface == LauncherSurface.DRAWER &&
+                    state.settings.autoLaunchSingleMatch &&
+                    query.isNotBlank() &&
+                    query.length >= previousQueryLength &&
+                    query != lastAutoLaunchedQuery &&
+                    state.filteredDrawerApps.size == 1 &&
+                    state.pauseGateRequest == null
+                ) {
+                    lastAutoLaunchedQuery = query
+                    onAppClicked(state.filteredDrawerApps.first())
+                }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -164,6 +183,7 @@ class LauncherViewModel(
     fun resetToHome() {
         surfaceFlow.value = LauncherSurface.HOME
         searchQueryFlow.value = ""
+        previousQueryLength = 0
         contextMenuAppKeyFlow.value = null
         renameDialogAppKeyFlow.value = null
         swipeTargetDialogAppKeyFlow.value = null
@@ -174,6 +194,7 @@ class LauncherViewModel(
 
     fun openDrawer() {
         searchQueryFlow.value = ""
+        previousQueryLength = 0
         lastAutoLaunchedQuery = null
         surfaceFlow.value = LauncherSurface.DRAWER
     }
@@ -188,24 +209,11 @@ class LauncherViewModel(
 
     fun updateSearchQuery(query: String) {
         val previous = searchQueryFlow.value
-        searchQueryFlow.value = query
+        previousQueryLength = previous.length
         if (query.length < previous.length) {
             lastAutoLaunchedQuery = null
-            return
         }
-
-        val state = uiState.value
-        if (
-            query.isNotBlank() &&
-            state.settings.autoLaunchSingleMatch &&
-            query != lastAutoLaunchedQuery
-        ) {
-            val matches = FuzzyMatcher.filterAndRank(state.visibleDrawerApps, query)
-            if (matches.size == 1) {
-                lastAutoLaunchedQuery = query
-                onAppClicked(matches.first())
-            }
-        }
+        searchQueryFlow.value = query
     }
 
     fun launchTopSearchMatch() {
@@ -215,7 +223,13 @@ class LauncherViewModel(
 
     fun onAppClicked(app: DisplayApp) {
         if (app.isPauseGated) {
-            val count = uiState.value.settings.dailyLaunchCounts[app.info.packageName] ?: 0
+            val settings = uiState.value.settings
+            val today = java.time.LocalDate.now().toString()
+            val count = if (settings.launchCountDate == today) {
+                settings.dailyLaunchCounts[app.info.packageName] ?: 0
+            } else {
+                0
+            }
             pauseGateFlow.value = PauseGateRequest(app = app, dailyLaunchCount = count)
         } else {
             launchAppImmediately(app.info)
@@ -261,14 +275,16 @@ class LauncherViewModel(
                 }
             }
             target.startsWith(LauncherConstants.SWIPE_TARGET_SHORTCUT_PREFIX) -> {
-                val parts = target.removePrefix(LauncherConstants.SWIPE_TARGET_SHORTCUT_PREFIX).split("|")
-                if (parts.size == 3) {
+                val parsed = LauncherConstants.parseShortcutTarget(target)
+                if (parsed != null) {
                     val launched = appRepository.launchShortcut(
-                        packageName = parts[0],
-                        shortcutId = parts[1],
-                        userSerial = parts[2].toLongOrNull() ?: 0L
+                        packageName = parsed.packageName,
+                        shortcutId = parsed.shortcutId,
+                        userSerial = parsed.userSerial
                     )
                     if (!launched) showBanner("Shortcut unavailable (set Zeph as default Home)")
+                } else {
+                    showBanner("Invalid shortcut target")
                 }
             }
         }
@@ -294,7 +310,13 @@ class LauncherViewModel(
     fun openSwipeTargetDialog(app: DisplayApp) {
         contextMenuAppKeyFlow.value = null
         swipeTargetDialogAppKeyFlow.value = app.key
-        swipeTargetShortcutsFlow.value = appRepository.getAppShortcuts(app.info)
+        swipeTargetShortcutsFlow.value = emptyList()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val loaded = appRepository.getAppShortcuts(app.info)
+            if (swipeTargetDialogAppKeyFlow.value == app.key) {
+                swipeTargetShortcutsFlow.value = loaded
+            }
+        }
     }
 
     fun dismissSwipeTargetDialog() {
@@ -343,7 +365,11 @@ class LauncherViewModel(
 
     fun assignSwipeRightShortcut(sourceApp: DisplayApp, shortcut: AppShortcutItem) {
         swipeTargetDialogAppKeyFlow.value = null
-        val encoded = "${LauncherConstants.SWIPE_TARGET_SHORTCUT_PREFIX}${shortcut.packageName}|${shortcut.id}|${shortcut.userSerial}"
+        val encoded = LauncherConstants.encodeShortcutTarget(
+            packageName = shortcut.packageName,
+            shortcutId = shortcut.id,
+            userSerial = shortcut.userSerial
+        )
         viewModelScope.launch {
             preferences.setSwipeRightTarget(sourceApp.key, encoded)
         }
@@ -400,18 +426,21 @@ class LauncherViewModel(
         viewModelScope.launch {
             preferences.importBackupJson(rawJson)
                 .onSuccess { showBanner("Backup restored") }
-                .onFailure { showBanner("Invalid backup file") }
+                .onFailure { showBanner("Invalid Zeph backup file") }
         }
     }
 
-    fun getGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? =
-        appRepository.getGlyphBitmap(appInfo, sizePx)
+    fun getCachedGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? =
+        appRepository.getCachedGlyphBitmap(appInfo, sizePx)
+
+    suspend fun loadGlyphBitmap(appInfo: AppInfo, sizePx: Int): Bitmap? =
+        appRepository.loadGlyphBitmap(appInfo, sizePx)
 
     fun clearStatusBanner() {
         statusBannerFlow.value = null
     }
 
-    private fun showBanner(message: String) {
+    fun showBanner(message: String) {
         statusBannerFlow.value = message
     }
 

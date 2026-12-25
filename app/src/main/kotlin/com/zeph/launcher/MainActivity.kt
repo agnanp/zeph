@@ -55,13 +55,17 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
             val payload = viewModel.exportBackupJson()
-            withContext(Dispatchers.IO) {
+            val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    contentResolver.openOutputStream(uri)?.use { out ->
+                    val stream = contentResolver.openOutputStream(uri)
+                        ?: error("Output stream unavailable")
+                    stream.use { out ->
                         out.write(payload.toByteArray(Charsets.UTF_8))
                     }
-                }
+                    true
+                }.getOrDefault(false)
             }
+            viewModel.showBanner(if (saved) "Backup saved" else "Could not save backup")
         }
     }
 
@@ -77,6 +81,8 @@ class MainActivity : ComponentActivity() {
             }
             if (content != null) {
                 viewModel.importBackupJson(content)
+            } else {
+                viewModel.showBanner("Could not read backup file")
             }
         }
     }
@@ -161,7 +167,8 @@ private fun ZephRootContent(
                     pinnedApps = state.pinnedApps,
                     visualMode = state.settings.visualMode,
                     iconCacheVersion = iconCacheVersion,
-                    getGlyphBitmap = viewModel::getGlyphBitmap,
+                    getCachedGlyphBitmap = viewModel::getCachedGlyphBitmap,
+                    loadGlyphBitmap = viewModel::loadGlyphBitmap,
                     onAppClick = viewModel::onAppClicked,
                     onAppLongClick = viewModel::openContextMenu,
                     onAppSwipeRight = viewModel::onAppSwipedRight,
@@ -181,7 +188,8 @@ private fun ZephRootContent(
                     visualMode = state.settings.visualMode,
                     iconCacheVersion = iconCacheVersion,
                     autoLaunchEnabled = state.settings.autoLaunchSingleMatch,
-                    getGlyphBitmap = viewModel::getGlyphBitmap,
+                    getCachedGlyphBitmap = viewModel::getCachedGlyphBitmap,
+                    loadGlyphBitmap = viewModel::loadGlyphBitmap,
                     onQueryChange = viewModel::updateSearchQuery,
                     onSubmitSearch = viewModel::launchTopSearchMatch,
                     onAppClick = viewModel::onAppClicked,

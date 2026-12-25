@@ -1,0 +1,104 @@
+package com.zeph.launcher.data
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class LauncherPreferencesTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun createPrefs(name: String): LauncherPreferences {
+        val store = PreferenceDataStoreFactory.create(
+            produceFile = { tempFolder.newFile("$name.preferences_pb") }
+        )
+        return LauncherPreferences(store)
+    }
+
+    @Test
+    fun pinEnforcesMaxSevenAndHideUnpinsApp() = runTest {
+        val prefs = createPrefs("pins")
+        for (i in 1..8) {
+            prefs.togglePin("com.app$i/.Main/0")
+        }
+
+        val afterPins = prefs.settingsFlow.first()
+        assertEquals(LauncherConstants.MAX_PINNED_APPS, afterPins.pinnedKeys.size)
+        assertFalse(afterPins.pinnedKeys.contains("com.app8/.Main/0"))
+
+        prefs.setHidden("com.app1/.Main/0", true)
+        val afterHide = prefs.settingsFlow.first()
+        assertTrue(afterHide.hiddenKeys.contains("com.app1/.Main/0"))
+        assertFalse(afterHide.pinnedKeys.contains("com.app1/.Main/0"))
+    }
+
+    @Test
+    fun dailyLaunchCounterResetsOnNewDate() = runTest {
+        val prefs = createPrefs("daily")
+        assertEquals(1, prefs.incrementDailyLaunchCount("com.social.app", today = "2026-12-24"))
+        assertEquals(2, prefs.incrementDailyLaunchCount("com.social.app", today = "2026-12-24"))
+        // Next calendar day resets count back to 1
+        assertEquals(1, prefs.incrementDailyLaunchCount("com.social.app", today = "2026-12-25"))
+    }
+
+    @Test
+    fun backupExportImportRoundTripsAndRejectsUnrelatedJson() = runTest {
+        val source = createPrefs("backup_src")
+        source.setVisualMode(VisualMode.MINIMAL_GLYPH)
+        source.setTrueBlackAmoled(false)
+        source.setAutoLaunchSingleMatch(false)
+        source.togglePin("com.whatsapp/.Main/0")
+        source.setCustomLabel("com.whatsapp/.Main/0", "WA")
+        source.setHidden("com.bloat/.Main/0", true)
+        source.togglePauseGate("com.instagram.android")
+        val shortcutTarget = LauncherConstants.encodeShortcutTarget("com.whatsapp", "chat|123|abc", 0L)
+        source.setSwipeRightTarget("com.whatsapp/.Main/0", shortcutTarget)
+
+        val exported = source.exportBackupJson()
+
+        val target = createPrefs("backup_dst")
+        assertTrue(target.importBackupJson(exported).isSuccess)
+
+        val restored = target.settingsFlow.first()
+        assertEquals(VisualMode.MINIMAL_GLYPH, restored.visualMode)
+        assertFalse(restored.trueBlackAmoled)
+        assertFalse(restored.autoLaunchSingleMatch)
+        assertEquals(listOf("com.whatsapp/.Main/0"), restored.pinnedKeys)
+        assertEquals("WA", restored.customLabels["com.whatsapp/.Main/0"])
+        assertEquals(setOf("com.bloat/.Main/0"), restored.hiddenKeys)
+        assertEquals(setOf("com.instagram.android"), restored.pauseGatePackages)
+        assertEquals(shortcutTarget, restored.swipeRightTargets["com.whatsapp/.Main/0"])
+
+        // Unrelated JSON objects must fail and NOT wipe restored settings
+        assertTrue(target.importBackupJson("{}").isFailure)
+        assertTrue(target.importBackupJson("""{"foo":"bar"}""").isFailure)
+        assertTrue(target.importBackupJson("""{"schema":"other","version":1}""").isFailure)
+        assertTrue(target.importBackupJson("""{"schema":"zeph-launcher-backup","version":99}""").isFailure)
+
+        val afterInvalid = target.settingsFlow.first()
+        assertEquals(listOf("com.whatsapp/.Main/0"), afterInvalid.pinnedKeys)
+        assertEquals("WA", afterInvalid.customLabels["com.whatsapp/.Main/0"])
+    }
+
+    @Test
+    fun shortcutTargetParsingHandlesPipeCharactersInShortcutId() {
+        val encoded = LauncherConstants.encodeShortcutTarget("com.chat.app", "thread|user|42", 10L)
+        val parsed = LauncherConstants.parseShortcutTarget(encoded)
+        assertNotNull(parsed)
+        assertEquals("com.chat.app", parsed!!.packageName)
+        assertEquals("thread|user|42", parsed.shortcutId)
+        assertEquals(10L, parsed.userSerial)
+
+        assertNull(LauncherConstants.parseShortcutTarget("app:com.chat.app/.Main/0"))
+        assertNull(LauncherConstants.parseShortcutTarget("shortcut:bad"))
+    }
+}

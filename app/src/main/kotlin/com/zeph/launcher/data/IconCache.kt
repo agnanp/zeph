@@ -20,7 +20,7 @@ class IconCache(maxMemoryBytes: Int = DEFAULT_MAX_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
 
-    fun get(key: String): Bitmap? = cache.get(key)
+    fun getCached(key: String, sizePx: Int): Bitmap? = cache.get("$key@$sizePx")
 
     fun getOrLoad(key: String, sizePx: Int, loader: () -> Drawable?): Bitmap? {
         val cacheKey = "$key@$sizePx"

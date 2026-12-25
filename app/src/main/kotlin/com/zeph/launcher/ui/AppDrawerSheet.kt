@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -64,7 +65,8 @@ fun AppDrawerSheet(
     visualMode: VisualMode,
     iconCacheVersion: Int,
     autoLaunchEnabled: Boolean,
-    getGlyphBitmap: (AppInfo, Int) -> Bitmap?,
+    getCachedGlyphBitmap: (AppInfo, Int) -> Bitmap?,
+    loadGlyphBitmap: suspend (AppInfo, Int) -> Bitmap?,
     onQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onAppClick: (DisplayApp) -> Unit,
@@ -208,12 +210,19 @@ fun AppDrawerSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (visualMode == VisualMode.MINIMAL_GLYPH) {
-                                val glyph = remember(app.key, glyphSizePx, iconCacheVersion) {
-                                    getGlyphBitmap(app.info, glyphSizePx)
+                                val glyph by androidx.compose.runtime.produceState(
+                                    initialValue = getCachedGlyphBitmap(app.info, glyphSizePx),
+                                    key1 = app.key,
+                                    key2 = glyphSizePx,
+                                    key3 = iconCacheVersion
+                                ) {
+                                    if (value == null) {
+                                        value = loadGlyphBitmap(app.info, glyphSizePx)
+                                    }
                                 }
                                 if (glyph != null) {
                                     Image(
-                                        bitmap = glyph.asImageBitmap(),
+                                        bitmap = glyph!!.asImageBitmap(),
                                         contentDescription = null,
                                         colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
                                         modifier = Modifier
