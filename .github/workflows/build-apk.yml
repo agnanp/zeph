@@ -64,7 +64,14 @@ jobs:
           ZEPH_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           ZEPH_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           ZEPH_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ZEPH_VERSION_CODE: ${{ github.run_number }}
+          ZEPH_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
+          if [ -n "${ZEPH_KEYSTORE_PATH:-}" ]; then
+            echo "Signing release APK with persistent release keystore (versionCode=${ZEPH_VERSION_CODE})"
+          else
+            echo "WARNING: KEYSTORE_BASE64 not configured; falling back to ephemeral debug keystore"
+          fi
           ./gradlew :app:assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk zeph-release.apk
           ls -lh zeph-release.apk

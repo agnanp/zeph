@@ -16,8 +16,8 @@ android {
     applicationId = "com.zeph.launcher"
     minSdk = 34
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = System.getenv("ZEPH_VERSION_CODE")?.toIntOrNull() ?: 1
+    versionName = System.getenv("ZEPH_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
