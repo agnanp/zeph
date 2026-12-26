@@ -227,6 +227,7 @@ class AppRepository(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { appContext.startActivity(intent) }
+            .onFailure { openAppInfo(appInfo) }
     }
 
     fun onTrimMemory(level: Int) {
