@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openSystemSettings(action: String) {
         val intent = Intent(action).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { startActivity(intent) }
     }

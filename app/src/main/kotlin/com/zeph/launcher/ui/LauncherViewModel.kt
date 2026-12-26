@@ -13,6 +13,7 @@ import com.zeph.launcher.data.LauncherConstants
 import com.zeph.launcher.data.LauncherPreferences
 import com.zeph.launcher.data.LauncherSettings
 import com.zeph.launcher.data.NotificationPreview
+import com.zeph.launcher.data.ParsedShortcutTarget
 import com.zeph.launcher.data.VisualMode
 import com.zeph.launcher.domain.FuzzyMatcher
 import com.zeph.launcher.service.ZephAccessibilityService
@@ -34,7 +35,8 @@ enum class LauncherSurface {
 @Immutable
 data class PauseGateRequest(
     val app: DisplayApp,
-    val dailyLaunchCount: Int
+    val dailyLaunchCount: Int,
+    val pendingShortcut: ParsedShortcutTarget? = null
 )
 
 @Immutable
@@ -218,14 +220,10 @@ class LauncherViewModel(
 
     fun onAppClicked(app: DisplayApp) {
         if (app.isPauseGated) {
-            val settings = uiState.value.settings
-            val today = java.time.LocalDate.now().toString()
-            val count = if (settings.launchCountDate == today) {
-                settings.dailyLaunchCounts[app.info.packageName] ?: 0
-            } else {
-                0
-            }
-            pauseGateFlow.value = PauseGateRequest(app = app, dailyLaunchCount = count)
+            pauseGateFlow.value = PauseGateRequest(
+                app = app,
+                dailyLaunchCount = currentDailyCount(app.info.packageName)
+            )
         } else {
             launchAppImmediately(app.info)
         }
@@ -234,11 +232,26 @@ class LauncherViewModel(
     fun confirmPauseGateLaunch() {
         val request = pauseGateFlow.value ?: return
         pauseGateFlow.value = null
-        launchAppImmediately(request.app.info)
+        val pendingShortcut = request.pendingShortcut
+        if (pendingShortcut != null) {
+            launchShortcutImmediately(pendingShortcut)
+        } else {
+            launchAppImmediately(request.app.info)
+        }
     }
 
     fun cancelPauseGate() {
         pauseGateFlow.value = null
+    }
+
+    private fun currentDailyCount(packageName: String): Int {
+        val settings = uiState.value.settings
+        val today = java.time.LocalDate.now().toString()
+        return if (settings.launchCountDate == today) {
+            settings.dailyLaunchCounts[packageName] ?: 0
+        } else {
+            0
+        }
     }
 
     private fun launchAppImmediately(info: AppInfo) {
@@ -253,8 +266,24 @@ class LauncherViewModel(
         }
     }
 
+    private fun launchShortcutImmediately(shortcut: ParsedShortcutTarget) {
+        val launched = appRepository.launchShortcut(
+            packageName = shortcut.packageName,
+            shortcutId = shortcut.shortcutId,
+            userSerial = shortcut.userSerial
+        )
+        if (launched) {
+            viewModelScope.launch {
+                preferences.incrementDailyLaunchCount(shortcut.packageName)
+            }
+            resetToHome()
+        } else {
+            showBanner("Shortcut unavailable (set Zeph as default Home)")
+        }
+    }
+
     fun onAppSwipedRight(app: DisplayApp) {
-        val target = app.swipeRightTarget
+        val target = uiState.value.settings.swipeRightTargets[app.key] ?: app.swipeRightTarget
         if (target.isNullOrBlank()) {
             openSwipeTargetDialog(app)
             return
@@ -262,7 +291,8 @@ class LauncherViewModel(
         when {
             target.startsWith(LauncherConstants.SWIPE_TARGET_APP_PREFIX) -> {
                 val targetKey = target.removePrefix(LauncherConstants.SWIPE_TARGET_APP_PREFIX)
-                val targetApp = uiState.value.visibleDrawerApps.firstOrNull { it.key == targetKey }
+                val targetApp = (uiState.value.visibleDrawerApps + uiState.value.hiddenApps)
+                    .firstOrNull { it.key == targetKey }
                 if (targetApp != null) {
                     onAppClicked(targetApp)
                 } else {
@@ -272,12 +302,15 @@ class LauncherViewModel(
             target.startsWith(LauncherConstants.SWIPE_TARGET_SHORTCUT_PREFIX) -> {
                 val parsed = LauncherConstants.parseShortcutTarget(target)
                 if (parsed != null) {
-                    val launched = appRepository.launchShortcut(
-                        packageName = parsed.packageName,
-                        shortcutId = parsed.shortcutId,
-                        userSerial = parsed.userSerial
-                    )
-                    if (!launched) showBanner("Shortcut unavailable (set Zeph as default Home)")
+                    if (parsed.packageName in uiState.value.settings.pauseGatePackages) {
+                        pauseGateFlow.value = PauseGateRequest(
+                            app = app,
+                            dailyLaunchCount = currentDailyCount(parsed.packageName),
+                            pendingShortcut = parsed
+                        )
+                    } else {
+                        launchShortcutImmediately(parsed)
+                    }
                 } else {
                     showBanner("Invalid shortcut target")
                 }
@@ -321,12 +354,14 @@ class LauncherViewModel(
 
     fun togglePin(app: DisplayApp) {
         contextMenuAppKeyFlow.value = null
-        val currentPinned = uiState.value.settings.pinnedKeys
-        if (!app.isPinned && currentPinned.size >= LauncherConstants.MAX_PINNED_APPS) {
+        if (!app.isPinned && uiState.value.pinnedApps.size >= LauncherConstants.MAX_PINNED_APPS) {
             showBanner("Maximum ${LauncherConstants.MAX_PINNED_APPS} pinned favorites reached")
             return
         }
-        viewModelScope.launch { preferences.togglePin(app.key) }
+        val installedKeys = appRepository.apps.value.map { it.key }.toSet()
+        viewModelScope.launch {
+            preferences.togglePin(app.key, installedKeys = installedKeys)
+        }
     }
 
     fun renameApp(app: DisplayApp, newName: String) {

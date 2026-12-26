@@ -79,9 +79,12 @@ class LauncherPreferences(
         dataStore.edit { it[KEY_AUTO_LAUNCH_SINGLE] = enabled }
     }
 
-    suspend fun togglePin(appKey: String) {
+    suspend fun togglePin(appKey: String, installedKeys: Set<String>? = null) {
         dataStore.edit { prefs ->
             val current = decodeOrderedList(prefs[KEY_PINNED_APPS]).toMutableList()
+            if (installedKeys != null) {
+                current.retainAll(installedKeys)
+            }
             if (current.contains(appKey)) {
                 current.remove(appKey)
             } else if (current.size < LauncherConstants.MAX_PINNED_APPS) {
@@ -201,8 +204,11 @@ class LauncherPreferences(
             prefs[KEY_DRAWER_BG_MODE] = drawerBgMode.name
             prefs[KEY_DRAWER_CUSTOM_COLOR] = 0xFF000000L or (backup.drawerCustomColorArgb and 0x00FFFFFFL)
             prefs[KEY_AUTO_LAUNCH_SINGLE] = backup.autoLaunchSingleMatch
-            prefs[KEY_PINNED_APPS] = encodeOrderedList(backup.pinnedKeys.take(LauncherConstants.MAX_PINNED_APPS))
-            prefs[KEY_HIDDEN_APPS] = backup.hiddenKeys.toSet()
+            val hiddenSet = backup.hiddenKeys.toSet()
+            prefs[KEY_PINNED_APPS] = encodeOrderedList(
+                backup.pinnedKeys.distinct().filterNot { it in hiddenSet }.take(LauncherConstants.MAX_PINNED_APPS)
+            )
+            prefs[KEY_HIDDEN_APPS] = hiddenSet
             prefs[KEY_CUSTOM_LABELS] = json.encodeToString(backup.customLabels)
             prefs[KEY_PAUSE_GATE_PACKAGES] = backup.pauseGatePackages.toSet()
             prefs[KEY_SWIPE_RIGHT_TARGETS] = json.encodeToString(backup.swipeRightTargets)

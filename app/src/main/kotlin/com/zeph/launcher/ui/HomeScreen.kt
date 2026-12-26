@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -305,6 +306,7 @@ private fun PinnedAppRow(
     val glyphSizePx = remember(density) { with(density) { iconSizeDp.roundToPx() } }
     var dragAccumulator by remember(app.key) { mutableFloatStateOf(0f) }
     val swipeThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
+    val latestOnSwipeRight by rememberUpdatedState(onSwipeRight)
 
     Column(
         modifier = Modifier
@@ -320,7 +322,7 @@ private fun PinnedAppRow(
                     onDragStart = { dragAccumulator = 0f },
                     onDragEnd = {
                         if (dragAccumulator >= swipeThresholdPx) {
-                            onSwipeRight()
+                            latestOnSwipeRight()
                         }
                         dragAccumulator = 0f
                     },

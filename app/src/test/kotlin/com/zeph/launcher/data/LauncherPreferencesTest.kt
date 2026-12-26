@@ -107,4 +107,85 @@ class LauncherPreferencesTest {
         assertNull(LauncherConstants.parseShortcutTarget("app:com.chat.app/.Main/0"))
         assertNull(LauncherConstants.parseShortcutTarget("shortcut:bad"))
     }
+
+    @Test
+    fun togglePinPrunesUninstalledKeysToFreePinSlots() = runTest {
+        val prefs = createPrefs("pins_prune")
+        for (i in 1..LauncherConstants.MAX_PINNED_APPS) {
+            prefs.togglePin("com.app$i/.Main/0")
+        }
+
+        // Simulate app2 and app4 being uninstalled; app8 is newly installed and should now fit.
+        val installedKeys = setOf(
+            "com.app1/.Main/0",
+            "com.app3/.Main/0",
+            "com.app5/.Main/0",
+            "com.app6/.Main/0",
+            "com.app7/.Main/0",
+            "com.app8/.Main/0"
+        )
+        prefs.togglePin("com.app8/.Main/0", installedKeys = installedKeys)
+
+        val updated = prefs.settingsFlow.first()
+        assertEquals(
+            listOf(
+                "com.app1/.Main/0",
+                "com.app3/.Main/0",
+                "com.app5/.Main/0",
+                "com.app6/.Main/0",
+                "com.app7/.Main/0",
+                "com.app8/.Main/0"
+            ),
+            updated.pinnedKeys
+        )
+    }
+
+    @Test
+    fun importBackupJsonDeduplicatesPinnedKeysAndStripsHiddenKeys() = runTest {
+        val prefs = createPrefs("backup_sanitize")
+        val backupJson = """
+            {
+              "schema": "${LauncherConstants.BACKUP_SCHEMA}",
+              "version": ${LauncherConstants.BACKUP_VERSION},
+              "pinnedKeys": [
+                "com.app1/.Main/0",
+                "com.hidden/.Main/0",
+                "com.app1/.Main/0",
+                "com.app2/.Main/0",
+                "com.app2/.Main/0",
+                "com.app3/.Main/0",
+                "com.app4/.Main/0",
+                "com.app5/.Main/0",
+                "com.app6/.Main/0",
+                "com.app7/.Main/0",
+                "com.app8/.Main/0"
+              ],
+              "hiddenKeys": [
+                "com.hidden/.Main/0",
+                "com.other.hidden/.Main/0"
+              ]
+            }
+        """.trimIndent()
+
+        assertTrue(prefs.importBackupJson(backupJson).isSuccess)
+
+        val restored = prefs.settingsFlow.first()
+        assertEquals(
+            listOf(
+                "com.app1/.Main/0",
+                "com.app2/.Main/0",
+                "com.app3/.Main/0",
+                "com.app4/.Main/0",
+                "com.app5/.Main/0",
+                "com.app6/.Main/0",
+                "com.app7/.Main/0"
+            ),
+            restored.pinnedKeys
+        )
+        assertFalse(restored.pinnedKeys.contains("com.hidden/.Main/0"))
+        assertEquals(
+            setOf("com.hidden/.Main/0", "com.other.hidden/.Main/0"),
+            restored.hiddenKeys
+        )
+    }
 }

@@ -218,8 +218,12 @@ class AppRepository(
     }
 
     fun requestUninstall(appInfo: AppInfo) {
+        val userHandle = userManager?.getUserForSerialNumber(appInfo.userSerial)
         val intent = Intent(Intent.ACTION_DELETE).apply {
             data = Uri.fromParts("package", appInfo.packageName, null)
+            if (userHandle != null) {
+                putExtra(Intent.EXTRA_USER, userHandle)
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { appContext.startActivity(intent) }
