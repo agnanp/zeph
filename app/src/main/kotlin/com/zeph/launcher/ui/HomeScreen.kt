@@ -37,10 +37,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -233,16 +235,18 @@ fun HomeScreen(
                     )
                 } else {
                     pinnedApps.forEach { app ->
-                        PinnedAppRow(
-                            app = app,
-                            visualMode = visualMode,
-                            iconCacheVersion = iconCacheVersion,
-                            getCachedGlyphBitmap = getCachedGlyphBitmap,
-                            loadGlyphBitmap = loadGlyphBitmap,
-                            onClick = { onAppClick(app) },
-                            onLongClick = { onAppLongClick(app) },
-                            onSwipeRight = { onAppSwipeRight(app) }
-                        )
+                        key(app.key) {
+                            PinnedAppRow(
+                                app = app,
+                                visualMode = visualMode,
+                                iconCacheVersion = iconCacheVersion,
+                                getCachedGlyphBitmap = getCachedGlyphBitmap,
+                                loadGlyphBitmap = loadGlyphBitmap,
+                                onClick = { onAppClick(app) },
+                                onLongClick = { onAppLongClick(app) },
+                                onSwipeRight = { onAppSwipeRight(app) }
+                            )
+                        }
                     }
                 }
             }
@@ -405,19 +409,21 @@ internal fun AppIconGlyph(
     gapDp: Dp = 14.dp
 ) {
     val monochrome = visualMode == VisualMode.MINIMAL_GLYPH
-    val glyph by produceState(
-        initialValue = getCachedGlyphBitmap(app.info, glyphSizePx, monochrome),
-        key1 = app.key,
-        key2 = glyphSizePx,
-        key3 = Pair(iconCacheVersion, monochrome)
-    ) {
-        if (value == null) {
-            value = loadGlyphBitmap(app.info, glyphSizePx, monochrome)
+    val cached = remember(app.key, glyphSizePx, iconCacheVersion, monochrome) {
+        getCachedGlyphBitmap(app.info, glyphSizePx, monochrome)
+    }
+    var loaded by remember(app.key, glyphSizePx, iconCacheVersion, monochrome) {
+        mutableStateOf<Bitmap?>(null)
+    }
+    LaunchedEffect(app.key, glyphSizePx, iconCacheVersion, monochrome) {
+        if (cached == null) {
+            loaded = loadGlyphBitmap(app.info, glyphSizePx, monochrome)
         }
     }
+    val glyph = cached ?: loaded
     if (glyph != null) {
         Image(
-            bitmap = glyph!!.asImageBitmap(),
+            bitmap = glyph.asImageBitmap(),
             contentDescription = null,
             modifier = Modifier
                 .size(iconSizeDp)
