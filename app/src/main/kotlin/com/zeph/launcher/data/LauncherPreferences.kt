@@ -2,21 +2,29 @@ package com.zeph.launcher.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.time.LocalDate
 
-private val Context.zephDataStore: DataStore<Preferences> by preferencesDataStore(name = "zeph_launcher_prefs")
+private val Context.zephDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "zeph_launcher_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 class LauncherPreferences(
     private val dataStore: DataStore<Preferences>
@@ -29,7 +37,11 @@ class LauncherPreferences(
         encodeDefaults = true
     }
 
-    val settingsFlow: Flow<LauncherSettings> = dataStore.data.map { prefs ->
+    val settingsFlow: Flow<LauncherSettings> = dataStore.data
+        .catch { e ->
+            if (e is IOException) emit(emptyPreferences()) else throw e
+        }
+        .map { prefs ->
         val today = LocalDate.now().toString()
         val storedDate = prefs[KEY_LAUNCH_COUNT_DATE] ?: today
         val rawCounts = decodeStringIntMap(prefs[KEY_DAILY_LAUNCH_COUNTS])
@@ -197,6 +209,11 @@ class LauncherPreferences(
         val visualMode = runCatching { VisualMode.valueOf(backup.visualMode) }.getOrDefault(VisualMode.TYPOGRAPHIC)
         val drawerBgMode = runCatching { DrawerBackgroundMode.valueOf(backup.drawerBackgroundMode) }
             .getOrDefault(DrawerBackgroundMode.WALLPAPER_GRADIENT)
+        val sanitizedCustomLabels = backup.customLabels
+            .mapValues { it.value.trim() }
+            .filterValues { it.isNotEmpty() }
+        val sanitizedSwipeTargets = backup.swipeRightTargets
+            .filterValues { isValidSwipeTarget(it) }
         dataStore.edit { prefs ->
             prefs[KEY_VISUAL_MODE] = visualMode.name
             prefs[KEY_TRUE_BLACK_AMOLED] = backup.trueBlackAmoled
@@ -209,10 +226,18 @@ class LauncherPreferences(
                 backup.pinnedKeys.distinct().filterNot { it in hiddenSet }.take(LauncherConstants.MAX_PINNED_APPS)
             )
             prefs[KEY_HIDDEN_APPS] = hiddenSet
-            prefs[KEY_CUSTOM_LABELS] = json.encodeToString(backup.customLabels)
+            prefs[KEY_CUSTOM_LABELS] = json.encodeToString(sanitizedCustomLabels)
             prefs[KEY_PAUSE_GATE_PACKAGES] = backup.pauseGatePackages.toSet()
-            prefs[KEY_SWIPE_RIGHT_TARGETS] = json.encodeToString(backup.swipeRightTargets)
+            prefs[KEY_SWIPE_RIGHT_TARGETS] = json.encodeToString(sanitizedSwipeTargets)
         }
+        Unit
+    }.onFailure { if (it is CancellationException) throw it }
+
+    private fun isValidSwipeTarget(target: String): Boolean {
+        if (target.startsWith(LauncherConstants.SWIPE_TARGET_APP_PREFIX)) {
+            return target.removePrefix(LauncherConstants.SWIPE_TARGET_APP_PREFIX).isNotBlank()
+        }
+        return LauncherConstants.parseShortcutTarget(target) != null
     }
 
     private fun decodeOrderedList(raw: String?): List<String> {

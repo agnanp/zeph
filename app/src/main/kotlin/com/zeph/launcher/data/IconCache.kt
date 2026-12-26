@@ -55,17 +55,10 @@ class IconCache(maxMemoryBytes: Int = DEFAULT_MAX_BYTES) {
         }
     }
 
-    fun trimMemory(level: Int): Boolean {
-        return when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
-                cache.evictAll()
-                true
-            }
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
-                cache.trimToSize(cache.maxSize() / 2)
-                true
-            }
-            else -> false
+    fun trimMemory(level: Int) {
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> cache.evictAll()
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.trimToSize(cache.maxSize() / 2)
         }
     }
 

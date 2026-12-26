@@ -7,7 +7,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -31,7 +35,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode optional release keystore
+      - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -52,7 +56,7 @@ jobs:
           docker run --rm --init \
             -v "$PWD:/work" \
             --entrypoint instrument.py \
-            ghcr.io/aglose/apksim:0.105.0 \
+            ghcr.io/aglose/apksim:0.105.0@sha256:a924d853dabf2c4419ee0344f6b1b4c117133fa615ea4ffffd34535b02300f10 \
             /work/app/build/outputs/apk/debug/app-debug.apk \
             /work/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
             --shards 1 \
@@ -65,13 +69,17 @@ jobs:
           ZEPH_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           ZEPH_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           ZEPH_VERSION_CODE: ${{ github.run_number }}
-          ZEPH_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
-          if [ -n "${ZEPH_KEYSTORE_PATH:-}" ]; then
-            echo "Signing release APK with persistent release keystore (versionCode=${ZEPH_VERSION_CODE})"
-          else
-            echo "WARNING: KEYSTORE_BASE64 not configured; falling back to ephemeral debug keystore"
+          if [ -z "${ZEPH_KEYSTORE_PATH:-}" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is required for release builds"
+            exit 1
           fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            export ZEPH_VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            export ZEPH_VERSION_NAME="1.0.${{ github.run_number }}"
+          fi
+          echo "Signing release APK with persistent release keystore (versionCode=${ZEPH_VERSION_CODE}, versionName=${ZEPH_VERSION_NAME})"
           ./gradlew :app:assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk zeph-release.apk
           ls -lh zeph-release.apk
@@ -83,22 +91,42 @@ jobs:
           path: zeph-release.apk
           retention-days: 30
 
+  release:
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Release APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zeph-release-apk
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          NOTES="Automated R8-minified Android 17 (API 37) build for Samsung Galaxy A36 5G (One UI 9). Tested with JVM unit tests and apksim Compose UI suite."
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
             TITLE="Zeph ${TAG}"
-            PRERELEASE_FLAG=""
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" zeph-release.apk --clobber
+            else
+              gh release create "$TAG" zeph-release.apk \
+                --target "${GITHUB_SHA}" \
+                --title "$TITLE" \
+                --notes "$NOTES"
+            fi
           else
             TAG="latest"
             TITLE="Zeph Latest Build (${GITHUB_SHA::7})"
-            PRERELEASE_FLAG="--prerelease"
+            gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+            gh release create "$TAG" zeph-release.apk \
+              --target "${GITHUB_SHA}" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --prerelease
           fi
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" zeph-release.apk \
-            --target "${GITHUB_SHA}" \
-            --title "$TITLE" \
-            --notes "Automated R8-minified Android 17 (API 37) build for Samsung Galaxy A36 5G (One UI 9). Tested with JVM unit tests and apksim Compose UI suite." \
-            $PRERELEASE_FLAG

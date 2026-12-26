@@ -2,6 +2,8 @@ package com.zeph.launcher.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.zeph.launcher.data.LauncherConstants
@@ -42,11 +46,13 @@ fun PauseGateOverlay(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
     var remainingSeconds by remember(request.app.key) {
         mutableIntStateOf(LauncherConstants.PAUSE_GATE_SECONDS)
     }
 
     LaunchedEffect(request.app.key) {
+        keyboardController?.hide()
         while (remainingSeconds > 0) {
             delay(1_000L)
             remainingSeconds--
@@ -57,6 +63,16 @@ fun PauseGateOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    down.consume()
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 32.dp)
             .testTag("pause_gate_overlay"),

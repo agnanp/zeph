@@ -12,11 +12,13 @@ import android.os.UserManager
 import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -32,7 +34,9 @@ class AppRepository(
     private val appContext = context.applicationContext
     private val launcherApps = appContext.getSystemService(LauncherApps::class.java)
     private val userManager = appContext.getSystemService(UserManager::class.java)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val refreshLock = Any()
+    private var refreshJob: Job? = null
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -91,17 +95,29 @@ class AppRepository(
                 callbackRegistered = false
             }
         }
+        synchronized(refreshLock) {
+            refreshJob?.cancel()
+            refreshJob = null
+        }
         scope.cancel()
         iconCache.clear()
         _iconCacheVersion.value++
     }
 
     fun refreshApps() {
-        scope.launch {
-            val loaded = loadInstalledApps()
-            _apps.value = loaded
+        synchronized(refreshLock) {
+            refreshJob?.cancel()
+            refreshJob = scope.launch {
+                val loaded = loadInstalledApps()
+                if (isActive) {
+                    _apps.value = loaded
+                }
+            }
         }
     }
+
+    private fun resolveUser(serial: Long): UserHandle? =
+        userManager?.getUserForSerialNumber(serial)
 
     private fun loadInstalledApps(): List<AppInfo> {
         val la = launcherApps ?: return emptyList()
@@ -140,9 +156,8 @@ class AppRepository(
     suspend fun loadGlyphBitmap(appInfo: AppInfo, sizePx: Int, monochrome: Boolean = true): Bitmap? =
         kotlinx.coroutines.withContext(Dispatchers.IO) {
             val la = launcherApps ?: return@withContext null
-            val um = userManager ?: return@withContext null
+            val userHandle = resolveUser(appInfo.userSerial) ?: return@withContext null
             iconCache.getOrLoad(appInfo.key, sizePx, monochrome) {
-                val userHandle = um.getUserForSerialNumber(appInfo.userSerial) ?: Process.myUserHandle()
                 val intent = Intent(Intent.ACTION_MAIN).apply {
                     component = ComponentName(appInfo.packageName, appInfo.activityName)
                 }
@@ -154,8 +169,7 @@ class AppRepository(
 
     fun launchApp(appInfo: AppInfo): Boolean {
         val la = launcherApps ?: return false
-        val um = userManager ?: return false
-        val userHandle = um.getUserForSerialNumber(appInfo.userSerial) ?: Process.myUserHandle()
+        val userHandle = resolveUser(appInfo.userSerial) ?: return false
         val component = ComponentName(appInfo.packageName, appInfo.activityName)
         return runCatching {
             la.startMainActivity(component, userHandle, null, null)
@@ -165,8 +179,7 @@ class AppRepository(
 
     fun getAppShortcuts(appInfo: AppInfo): List<AppShortcutItem> {
         val la = launcherApps ?: return emptyList()
-        val um = userManager ?: return emptyList()
-        val userHandle = um.getUserForSerialNumber(appInfo.userSerial) ?: Process.myUserHandle()
+        val userHandle = resolveUser(appInfo.userSerial) ?: return emptyList()
         val query = LauncherApps.ShortcutQuery().apply {
             setPackage(appInfo.packageName)
             setQueryFlags(
@@ -177,6 +190,7 @@ class AppRepository(
         }
         return runCatching {
             la.getShortcuts(query, userHandle).orEmpty().mapNotNull { shortcut ->
+                if (!shortcut.isEnabled) return@mapNotNull null
                 val label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString()?.trim()
                 if (label.isNullOrEmpty()) null else AppShortcutItem(
                     id = shortcut.id,
@@ -190,8 +204,7 @@ class AppRepository(
 
     fun launchShortcut(packageName: String, shortcutId: String, userSerial: Long): Boolean {
         val la = launcherApps ?: return false
-        val um = userManager ?: return false
-        val userHandle = um.getUserForSerialNumber(userSerial) ?: Process.myUserHandle()
+        val userHandle = resolveUser(userSerial) ?: return false
         return runCatching {
             la.startShortcut(packageName, shortcutId, null, null, userHandle)
             true
@@ -199,10 +212,9 @@ class AppRepository(
     }
 
     fun openAppInfo(appInfo: AppInfo) {
+        val userHandle = resolveUser(appInfo.userSerial) ?: return
         val la = launcherApps
-        val um = userManager
-        if (la != null && um != null) {
-            val userHandle = um.getUserForSerialNumber(appInfo.userSerial) ?: Process.myUserHandle()
+        if (la != null) {
             val component = ComponentName(appInfo.packageName, appInfo.activityName)
             val started = runCatching {
                 la.startAppDetailsActivity(component, userHandle, null, null)
@@ -210,6 +222,7 @@ class AppRepository(
             }.getOrDefault(false)
             if (started) return
         }
+        if (userHandle != Process.myUserHandle()) return
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.fromParts("package", appInfo.packageName, null)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -218,12 +231,10 @@ class AppRepository(
     }
 
     fun requestUninstall(appInfo: AppInfo) {
-        val userHandle = userManager?.getUserForSerialNumber(appInfo.userSerial)
+        val userHandle = resolveUser(appInfo.userSerial) ?: return
         val intent = Intent(Intent.ACTION_DELETE).apply {
             data = Uri.fromParts("package", appInfo.packageName, null)
-            if (userHandle != null) {
-                putExtra(Intent.EXTRA_USER, userHandle)
-            }
+            putExtra(Intent.EXTRA_USER, userHandle)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { appContext.startActivity(intent) }
@@ -231,8 +242,6 @@ class AppRepository(
     }
 
     fun onTrimMemory(level: Int) {
-        if (iconCache.trimMemory(level)) {
-            _iconCacheVersion.value++
-        }
+        iconCache.trimMemory(level)
     }
 }

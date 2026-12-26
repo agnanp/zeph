@@ -51,7 +51,8 @@ data class NotificationPreview(
     val packageName: String,
     val title: String,
     val text: String,
-    val timestamp: Long
+    val timestamp: Long,
+    val userSerial: Long = 0L
 ) {
     val summaryLine: String
         get() = when {
@@ -139,6 +140,7 @@ object LauncherConstants {
         val packageName = payload.substring(0, firstPipe)
         val shortcutId = payload.substring(firstPipe + 1, lastPipe)
         val userSerial = payload.substring(lastPipe + 1).toLongOrNull() ?: return null
+        if (packageName.isBlank() || shortcutId.isBlank() || userSerial < 0L) return null
         return ParsedShortcutTarget(packageName, shortcutId, userSerial)
     }
 }

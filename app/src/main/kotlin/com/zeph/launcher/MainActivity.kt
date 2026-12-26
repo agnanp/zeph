@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
             val payload = viewModel.exportBackupJson()
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    val stream = contentResolver.openOutputStream(uri)
+                    val stream = contentResolver.openOutputStream(uri, "wt")
                         ?: error("Output stream unavailable")
                     stream.use { out ->
                         out.write(payload.toByteArray(Charsets.UTF_8))
@@ -239,6 +239,7 @@ private fun ZephRootContent(
                     loadGlyphBitmap = viewModel::loadGlyphBitmap,
                     onQueryChange = viewModel::updateSearchQuery,
                     onSubmitSearch = viewModel::launchTopSearchMatch,
+                    onMaybeAutoLaunch = viewModel::maybeAutoLaunchSingleMatch,
                     onAppClick = viewModel::onAppClicked,
                     onAppLongClick = viewModel::openContextMenu,
                     onOpenSettings = viewModel::openSettings

@@ -1,6 +1,7 @@
 package com.zeph.launcher.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,11 +33,19 @@ class ZephAccessibilityService : AccessibilityService() {
         // No-op
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (instanceRef?.get() === this) {
+            instanceRef = null
+            _isConnected.value = false
+        }
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         if (instanceRef?.get() === this) {
             instanceRef = null
+            _isConnected.value = false
         }
-        _isConnected.value = false
         super.onDestroy()
     }
 

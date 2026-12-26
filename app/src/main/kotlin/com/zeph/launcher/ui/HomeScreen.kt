@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +39,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +66,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zeph.launcher.data.AppInfo
 import com.zeph.launcher.data.DisplayApp
 import com.zeph.launcher.data.VisualMode
@@ -75,6 +76,7 @@ import com.zeph.launcher.ui.gestures.OneUiSafeGestures
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun HomeScreen(
@@ -133,6 +135,7 @@ fun HomeScreen(
                     var maxPointers = 1
                     var lastX = startX
                     var lastY = startY
+                    var childConsumedDrag = false
 
                     while (true) {
                         val event = awaitPointerEvent()
@@ -140,11 +143,16 @@ fun HomeScreen(
                         if (pressed > maxPointers) maxPointers = pressed
                         val primary = event.changes.firstOrNull { it.id == firstDown.id }
                         if (primary != null) {
+                            if (primary.pressed && primary.isConsumed) {
+                                childConsumedDrag = true
+                            }
                             lastX = primary.position.x
                             lastY = primary.position.y
                         }
                         if (pressed == 0) break
                     }
+
+                    if (childConsumedDrag) return@awaitEachGesture
 
                     val gesture = OneUiSafeGestures.classifyHomeSwipe(
                         startXPx = startX,
@@ -304,7 +312,6 @@ private fun PinnedAppRow(
     val density = LocalDensity.current
     val iconSizeDp = 26.dp
     val glyphSizePx = remember(density) { with(density) { iconSizeDp.roundToPx() } }
-    var dragAccumulator by remember(app.key) { mutableFloatStateOf(0f) }
     val swipeThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
     val latestOnSwipeRight by rememberUpdatedState(onSwipeRight)
 
@@ -317,22 +324,47 @@ private fun PinnedAppRow(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .pointerInput(app.key) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragAccumulator = 0f },
-                    onDragEnd = {
-                        if (dragAccumulator >= swipeThresholdPx) {
-                            latestOnSwipeRight()
+            .pointerInput(app.key, swipeThresholdPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    val touchSlop = viewConfiguration.touchSlop
+                    var trackingSwipeRight = false
+                    var lastX = startX
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val primary = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!primary.pressed) {
+                            if (trackingSwipeRight) {
+                                lastX = primary.position.x
+                                primary.consume()
+                            }
+                            break
                         }
-                        dragAccumulator = 0f
-                    },
-                    onDragCancel = { dragAccumulator = 0f },
-                    onHorizontalDrag = { _, dragAmount ->
-                        if (dragAmount > 0f) {
-                            dragAccumulator += dragAmount
+
+                        val dx = primary.position.x - startX
+                        val dy = primary.position.y - startY
+                        if (!trackingSwipeRight) {
+                            if ((abs(dy) > touchSlop && abs(dy) >= abs(dx)) || dx < -touchSlop) {
+                                return@awaitEachGesture
+                            }
+                            if (dx > touchSlop && dx > abs(dy)) {
+                                trackingSwipeRight = true
+                                lastX = primary.position.x
+                                primary.consume()
+                            }
+                        } else {
+                            lastX = primary.position.x
+                            primary.consume()
                         }
                     }
-                )
+
+                    if (trackingSwipeRight && (lastX - startX) >= swipeThresholdPx) {
+                        latestOnSwipeRight()
+                    }
+                }
             }
             .padding(vertical = 8.dp, horizontal = 2.dp)
             .testTag("pinned_app_${app.info.packageName}"),
@@ -460,9 +492,10 @@ private fun ChevronRightIcon(
 @Composable
 private fun rememberMinuteTicker(): Long {
     val appContext = LocalContext.current.applicationContext
+    val lifecycleOwner = LocalLifecycleOwner.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    DisposableEffect(appContext) {
+    DisposableEffect(appContext, lifecycleOwner) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 now = System.currentTimeMillis()
@@ -479,7 +512,14 @@ private fun rememberMinuteTicker(): Long {
             filter,
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                now = System.currentTimeMillis()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             runCatching { appContext.unregisterReceiver(receiver) }
         }
     }

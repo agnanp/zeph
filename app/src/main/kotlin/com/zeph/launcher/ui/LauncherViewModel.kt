@@ -74,8 +74,7 @@ class LauncherViewModel(
     private val pauseGateFlow = MutableStateFlow<PauseGateRequest?>(null)
     private val statusBannerFlow = MutableStateFlow<String?>(null)
 
-    private var lastAutoLaunchedQuery: String? = null
-    private var previousQueryLength: Int = 0
+    private val autoLaunchArmedFlow = MutableStateFlow(false)
 
     private val coreDataFlow = combine(
         appRepository.apps,
@@ -115,7 +114,13 @@ class LauncherViewModel(
 
         val pinned = settings.pinnedKeys.mapNotNull { byKey[it] }.filterNot { it.isHidden }
         val visibleDrawer = displayApps.filterNot { it.isHidden }
-            .sortedBy { it.displayName.lowercase() }
+            .sortedWith(
+                compareBy<DisplayApp>(
+                    { val l = sectionLetterFor(it.displayName); if (l == '#') 1 else 0 },
+                    { sectionLetterFor(it.displayName) },
+                    { it.displayName.trim().lowercase() }
+                )
+            )
         val hidden = displayApps.filter { it.isHidden }
             .sortedBy { it.displayName.lowercase() }
         val filtered = FuzzyMatcher.filterAndRank(visibleDrawer, sys.query)
@@ -152,24 +157,6 @@ class LauncherViewModel(
             val installed = appRepository.apps.first { it.isNotEmpty() }
             preferences.setPinnedKeysIfEmpty(installed.take(5).map { it.key })
         }
-        // Single-pass auto-launch observer reusing uiState.filteredDrawerApps
-        viewModelScope.launch {
-            uiState.collect { state ->
-                val query = state.searchQuery
-                if (
-                    state.surface == LauncherSurface.DRAWER &&
-                    state.settings.autoLaunchSingleMatch &&
-                    query.isNotBlank() &&
-                    query.length >= previousQueryLength &&
-                    query != lastAutoLaunchedQuery &&
-                    state.filteredDrawerApps.size == 1 &&
-                    state.pauseGateRequest == null
-                ) {
-                    lastAutoLaunchedQuery = query
-                    onAppClicked(state.filteredDrawerApps.first())
-                }
-            }
-        }
     }
 
     override fun onCleared() {
@@ -182,35 +169,47 @@ class LauncherViewModel(
     }
 
     fun resetToHome() {
+        autoLaunchArmedFlow.value = false
         surfaceFlow.value = LauncherSurface.HOME
         searchQueryFlow.value = ""
-        previousQueryLength = 0
         contextMenuAppKeyFlow.value = null
         renameDialogAppKeyFlow.value = null
         swipeTargetDialogAppKeyFlow.value = null
         swipeTargetShortcutsFlow.value = emptyList()
         pauseGateFlow.value = null
-        lastAutoLaunchedQuery = null
     }
 
     fun openDrawer() {
+        autoLaunchArmedFlow.value = false
         searchQueryFlow.value = ""
-        previousQueryLength = 0
-        lastAutoLaunchedQuery = null
         surfaceFlow.value = LauncherSurface.DRAWER
     }
 
     fun openSettings() {
+        autoLaunchArmedFlow.value = false
         surfaceFlow.value = LauncherSurface.SETTINGS
     }
 
     fun updateSearchQuery(query: String) {
         val previous = searchQueryFlow.value
-        previousQueryLength = previous.length
-        if (query.length < previous.length) {
-            lastAutoLaunchedQuery = null
-        }
+        autoLaunchArmedFlow.value = query.isNotBlank() && query.length > previous.length
         searchQueryFlow.value = query
+    }
+
+    fun maybeAutoLaunchSingleMatch() {
+        if (!autoLaunchArmedFlow.value) return
+        val state = uiState.value
+        if (state.searchQuery != searchQueryFlow.value) return
+        autoLaunchArmedFlow.value = false
+        if (
+            state.surface == LauncherSurface.DRAWER &&
+            state.settings.autoLaunchSingleMatch &&
+            state.searchQuery.isNotBlank() &&
+            state.filteredDrawerApps.size == 1 &&
+            state.pauseGateRequest == null
+        ) {
+            onAppClicked(state.filteredDrawerApps.first())
+        }
     }
 
     fun launchTopSearchMatch() {
@@ -255,11 +254,11 @@ class LauncherViewModel(
     }
 
     private fun launchAppImmediately(info: AppInfo) {
-        viewModelScope.launch {
-            preferences.incrementDailyLaunchCount(info.packageName)
-        }
         val launched = appRepository.launchApp(info)
         if (launched) {
+            viewModelScope.launch {
+                preferences.incrementDailyLaunchCount(info.packageName)
+            }
             resetToHome()
         } else {
             showBanner("Unable to launch ${info.label}")
@@ -319,6 +318,7 @@ class LauncherViewModel(
     }
 
     fun openContextMenu(app: DisplayApp) {
+        autoLaunchArmedFlow.value = false
         contextMenuAppKeyFlow.value = app.key
     }
 
@@ -365,11 +365,13 @@ class LauncherViewModel(
     }
 
     fun renameApp(app: DisplayApp, newName: String) {
+        autoLaunchArmedFlow.value = false
         renameDialogAppKeyFlow.value = null
         viewModelScope.launch { preferences.setCustomLabel(app.key, newName) }
     }
 
     fun hideApp(app: DisplayApp) {
+        autoLaunchArmedFlow.value = false
         contextMenuAppKeyFlow.value = null
         viewModelScope.launch { preferences.setHidden(app.key, true) }
     }
@@ -500,7 +502,7 @@ class LauncherViewModel(
                 isHidden = settings.hiddenKeys.contains(info.key),
                 isPauseGated = settings.pauseGatePackages.contains(info.packageName),
                 swipeRightTarget = settings.swipeRightTargets[info.key],
-                notificationPreview = notifications[info.packageName]
+                notificationPreview = notifications["${info.packageName}/${info.userSerial}"]
             )
         }
     }

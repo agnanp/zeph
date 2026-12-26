@@ -82,17 +82,12 @@ dependencies {
 
   // Arch Components & Persistence
   implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.kotlinx.serialization.json)
 
   // Compose
   implementation(libs.androidx.compose.ui)
-  implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
-
-  // Tooling
-  debugImplementation(libs.androidx.compose.ui.tooling)
 
   // Instrumented tests
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -103,7 +98,6 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
 
   // Instrumented test runners (espresso-core 3.7.0 required by compose-ui-test-junit4 on API 37)
-  androidTestImplementation(libs.androidx.test.core)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)

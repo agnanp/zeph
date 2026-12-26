@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -74,7 +73,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private sealed interface DrawerRow {
+internal sealed interface DrawerRow {
     val stableKey: String
 
     data class SectionHeader(val letter: Char, val isFirst: Boolean) : DrawerRow {
@@ -83,6 +82,34 @@ private sealed interface DrawerRow {
 
     data class AppRow(val app: DisplayApp) : DrawerRow {
         override val stableKey: String = app.key
+    }
+}
+
+internal fun sectionLetterFor(name: String): Char {
+    val first = name.trim().firstOrNull()?.uppercaseChar() ?: '#'
+    return if (first in 'A'..'Z') first else '#'
+}
+
+internal fun buildDrawerRows(
+    apps: List<DisplayApp>,
+    showSections: Boolean
+): List<DrawerRow> {
+    if (!showSections) {
+        return apps.map { DrawerRow.AppRow(it) }
+    }
+    val grouped = apps.groupBy { sectionLetterFor(it.displayName) }
+    val sortedLetters = grouped.keys.sortedWith(
+        compareBy<Char> { if (it == '#') 1 else 0 }.thenBy { it }
+    )
+    return buildList(apps.size + sortedLetters.size) {
+        sortedLetters.forEachIndexed { idx, letter ->
+            add(DrawerRow.SectionHeader(letter = letter, isFirst = idx == 0))
+            val sectionApps = grouped.getValue(letter)
+                .sortedBy { it.displayName.trim().lowercase() }
+            for (app in sectionApps) {
+                add(DrawerRow.AppRow(app))
+            }
+        }
     }
 }
 
@@ -100,6 +127,7 @@ fun AppDrawerSheet(
     loadGlyphBitmap: suspend (AppInfo, Int, Boolean) -> Bitmap?,
     onQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
+    onMaybeAutoLaunch: () -> Unit,
     onAppClick: (DisplayApp) -> Unit,
     onAppLongClick: (DisplayApp) -> Unit,
     onOpenSettings: () -> Unit,
@@ -111,6 +139,7 @@ fun AppDrawerSheet(
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val glyphSizePx = remember(density) { with(density) { 24.dp.roundToPx() } }
+    val latestOnMaybeAutoLaunch by rememberUpdatedState(onMaybeAutoLaunch)
 
     // Android 17 instant keyboard-first navigation: focus search and raise IME immediately
     LaunchedEffect(Unit) {
@@ -120,26 +149,13 @@ fun AppDrawerSheet(
         }
     }
 
+    LaunchedEffect(searchQuery, apps.size, autoLaunchEnabled) {
+        latestOnMaybeAutoLaunch()
+    }
+
     val showSections = searchQuery.isBlank()
     val drawerRows = remember(apps, showSections) {
-        if (!showSections) {
-            apps.map { DrawerRow.AppRow(it) }
-        } else {
-            buildList<DrawerRow>(apps.size + 28) {
-                var lastLetter: Char? = null
-                var isFirstHeader = true
-                for (app in apps) {
-                    val first = app.displayName.trim().firstOrNull()?.uppercaseChar() ?: '#'
-                    val letter = if (first in 'A'..'Z') first else '#'
-                    if (letter != lastLetter) {
-                        add(DrawerRow.SectionHeader(letter = letter, isFirst = isFirstHeader))
-                        lastLetter = letter
-                        isFirstHeader = false
-                    }
-                    add(DrawerRow.AppRow(app))
-                }
-            }
-        }
+        buildDrawerRows(apps, showSections)
     }
 
     val indexEntries = remember(drawerRows, showSections) {
@@ -153,7 +169,6 @@ fun AppDrawerSheet(
     }
 
     var activeScrubLetter by remember { mutableStateOf<Char?>(null) }
-    var railHeightPx by remember { mutableStateOf(1) }
 
     val colorScheme = MaterialTheme.colorScheme
     val activeBrush = remember(drawerBackgroundMode, colorScheme, drawerCustomColorArgb) {
@@ -439,79 +454,95 @@ fun AppDrawerSheet(
 
                 // Thumb-scrubbable A–Z index inset strictly past the 24dp One UI right-edge dead zone
                 if (showSections && indexEntries.size > 3) {
+                    val currentEntries by rememberUpdatedState(indexEntries)
                     Column(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(end = LauncherConstants.EDGE_DEAD_ZONE_DP.dp)
                             .fillMaxHeight()
                             .padding(vertical = 12.dp)
-                            .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
-                            .pointerInput(indexEntries, railHeightPx) {
-                                detectVerticalDragGestures(
-                                    onDragStart = { offset ->
-                                        val idx = ((offset.y / railHeightPx) * indexEntries.size)
-                                            .toInt()
-                                            .coerceIn(0, indexEntries.lastIndex)
-                                        val (letter, listIndex) = indexEntries[idx]
-                                        activeScrubLetter = letter
-                                        coroutineScope.launch { listState.scrollToItem(listIndex) }
-                                    },
-                                    onDragEnd = { activeScrubLetter = null },
-                                    onDragCancel = { activeScrubLetter = null },
-                                    onVerticalDrag = { change, _ ->
-                                        change.consume()
-                                        val idx = ((change.position.y / railHeightPx) * indexEntries.size)
-                                            .toInt()
-                                            .coerceIn(0, indexEntries.lastIndex)
-                                        val (letter, listIndex) = indexEntries[idx]
-                                        if (activeScrubLetter != letter) {
+                            .pointerInput(Unit) {
+                                try {
+                                    detectVerticalDragGestures(
+                                        onDragStart = { offset ->
+                                            val entries = currentEntries
+                                            if (entries.isEmpty()) return@detectVerticalDragGestures
+                                            val heightPx = size.height.coerceAtLeast(1)
+                                            val idx = ((offset.y / heightPx) * entries.size)
+                                                .toInt()
+                                                .coerceIn(0, entries.lastIndex)
+                                            val (letter, listIndex) = entries[idx]
                                             activeScrubLetter = letter
                                             coroutineScope.launch { listState.scrollToItem(listIndex) }
+                                        },
+                                        onDragEnd = { activeScrubLetter = null },
+                                        onDragCancel = { activeScrubLetter = null },
+                                        onVerticalDrag = { change, _ ->
+                                            change.consume()
+                                            val entries = currentEntries
+                                            if (entries.isEmpty()) return@detectVerticalDragGestures
+                                            val heightPx = size.height.coerceAtLeast(1)
+                                            val idx = ((change.position.y / heightPx) * entries.size)
+                                                .toInt()
+                                                .coerceIn(0, entries.lastIndex)
+                                            val (letter, listIndex) = entries[idx]
+                                            if (activeScrubLetter != letter) {
+                                                activeScrubLetter = letter
+                                                coroutineScope.launch { listState.scrollToItem(listIndex) }
+                                            }
                                         }
-                                    }
-                                )
+                                    )
+                                } finally {
+                                    activeScrubLetter = null
+                                }
                             },
-                        verticalArrangement = Arrangement.SpaceEvenly,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         indexEntries.forEach { (letter, listIndex) ->
                             val isSelected = activeScrubLetter == letter
-                            Text(
-                                text = letter.toString(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                                },
+                            Box(
                                 modifier = Modifier
+                                    .weight(1f)
                                     .clickable {
                                         coroutineScope.launch { listState.scrollToItem(listIndex) }
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 1.dp)
-                            )
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = letter.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
                 // Floating letter bubble while thumb-scrubbing the A–Z rail
-                activeScrubLetter?.let { letter ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = (LauncherConstants.EDGE_DEAD_ZONE_DP + 44f).dp)
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = letter.toString(),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                if (showSections) {
+                    activeScrubLetter?.let { letter ->
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = (LauncherConstants.EDGE_DEAD_ZONE_DP + 44f).dp)
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = letter.toString(),
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                     }
                 }
             }

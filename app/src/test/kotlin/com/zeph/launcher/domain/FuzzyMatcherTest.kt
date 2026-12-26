@@ -59,10 +59,41 @@ class FuzzyMatcherTest {
     }
 
     @Test
+    fun matchesSubstringsAndOrderedSubsequences() {
+        val substringResults = FuzzyMatcher.filterAndRank(sampleApps, "tify")
+        assertEquals(1, substringResults.size)
+        assertEquals("Spotify", substringResults.first().displayName)
+
+        val subseqMessages = FuzzyMatcher.filterAndRank(sampleApps, "msgs")
+        assertEquals("Messages", subseqMessages.first().displayName)
+
+        val subseqSpotify = FuzzyMatcher.filterAndRank(sampleApps, "spfy")
+        assertEquals("Spotify", subseqSpotify.first().displayName)
+    }
+
+    @Test
+    fun renamedLongLabelAppStillMatchesWideSubsequenceOnOriginalLabel() {
+        val renamed = app(
+            pkg = "com.google.android.apps.wellbeing",
+            label = "Digital Wellbeing and parental controls",
+            customLabel = "Focus"
+        )
+        val results = FuzzyMatcher.filterAndRank(sampleApps + renamed, "ds")
+        assertTrue(
+            "Expected renamed app 'Focus' to still match query 'ds' via original label",
+            results.any { it.info.packageName == renamed.info.packageName }
+        )
+    }
+
+    @Test
     fun searchLatencyStaysWellUnder16msFor250Apps() {
         val largeList = (1..250).map { idx ->
             app("com.example.app$idx", "Application Number $idx")
         } + app("com.whatsapp", "WhatsApp")
+
+        repeat(5) {
+            FuzzyMatcher.filterAndRank(largeList, "wa")
+        }
 
         val startNs = System.nanoTime()
         val matches = FuzzyMatcher.filterAndRank(largeList, "wa")

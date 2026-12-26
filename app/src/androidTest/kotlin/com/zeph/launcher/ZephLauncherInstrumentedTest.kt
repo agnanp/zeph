@@ -9,6 +9,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.zeph.launcher.data.DrawerBackgroundMode
+import com.zeph.launcher.data.LauncherPreferences
+import com.zeph.launcher.data.VisualMode
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +25,30 @@ class ZephLauncherInstrumentedTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun setUp() {
+        resetPreferencesToDefaults()
+        composeRule.waitForIdle()
+    }
+
+    @After
+    fun tearDown() {
+        resetPreferencesToDefaults()
+    }
+
+    private fun resetPreferencesToDefaults() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = LauncherPreferences(context)
+        runBlocking {
+            prefs.setVisualMode(VisualMode.TYPOGRAPHIC)
+            prefs.setTrueBlackAmoled(true)
+            prefs.setShowWallpaper(false)
+            prefs.setDrawerBackgroundMode(DrawerBackgroundMode.WALLPAPER_GRADIENT)
+            prefs.setDrawerCustomColor(0xFF0B1324L)
+            prefs.setAutoLaunchSingleMatch(true)
+        }
+    }
 
     @Test
     fun homeScreenDisplaysClockAndFullWidthSearchWithoutSettingsButton() {

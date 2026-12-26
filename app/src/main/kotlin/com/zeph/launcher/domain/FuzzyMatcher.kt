@@ -16,9 +16,10 @@ object FuzzyMatcher {
 
         val scored = ArrayList<Pair<Int, DisplayApp>>(apps.size)
         for (app in apps) {
+            val origScore = if (app.displayName != app.info.label) scoreText(app.info.label, query) else 0
             val score = maxOf(
                 scoreText(app.displayName, query),
-                if (app.displayName != app.info.label) scoreText(app.info.label, query) - 10 else Int.MIN_VALUE
+                if (origScore > 0) (origScore - 10).coerceAtLeast(1) else 0
             )
             if (score > 0) {
                 scored.add(score to app)
