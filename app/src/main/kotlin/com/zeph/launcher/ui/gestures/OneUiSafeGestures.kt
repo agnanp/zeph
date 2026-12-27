@@ -15,9 +15,12 @@ object OneUiSafeGestures {
         density: Float,
         edgeDeadZoneDp: Float = LauncherConstants.EDGE_DEAD_ZONE_DP
     ): Boolean {
-        if (screenWidthPx <= 0f) return false
+        if (!touchXPx.isFinite() || !screenWidthPx.isFinite() || !density.isFinite() || !edgeDeadZoneDp.isFinite()) {
+            return false
+        }
+        if (screenWidthPx <= 0f || density <= 0f || edgeDeadZoneDp < 0f) return false
         val deadZonePx = edgeDeadZoneDp * density
-        if (deadZonePx * 2f >= screenWidthPx) return false
+        if (!deadZonePx.isFinite() || deadZonePx * 2f >= screenWidthPx) return false
         return touchXPx >= deadZonePx && touchXPx <= (screenWidthPx - deadZonePx)
     }
 
@@ -37,10 +40,14 @@ object OneUiSafeGestures {
         maxPointerCount: Int,
         thresholdDp: Float = 56f
     ): HomeSwipeDirection {
+        if (!totalDragX.isFinite() || !totalDragY.isFinite() || !thresholdDp.isFinite() || thresholdDp <= 0f) {
+            return HomeSwipeDirection.NONE
+        }
         if (!isWithinEdgeSafeZone(startXPx, screenWidthPx, density)) {
             return HomeSwipeDirection.NONE
         }
         val thresholdPx = thresholdDp * density
+        if (!thresholdPx.isFinite()) return HomeSwipeDirection.NONE
         val absX = kotlin.math.abs(totalDragX)
         val absY = kotlin.math.abs(totalDragY)
 

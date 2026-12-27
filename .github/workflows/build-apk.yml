@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -44,7 +46,10 @@ jobs:
             echo "ZEPH_KEYSTORE_PATH=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
           fi
 
-      - name: Run JVM unit tests
+      - name: Run Android Lint static analysis
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Run JVM verification suite (unit, fuzz, conformance, invariant, fitness)
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build Debug & Test APKs
@@ -70,7 +75,7 @@ jobs:
           ZEPH_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           ZEPH_VERSION_CODE: ${{ github.run_number }}
         run: |
-          if [ -z "${ZEPH_KEYSTORE_PATH:-}" ]; then
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] && [ -z "${ZEPH_KEYSTORE_PATH:-}" ]; then
             echo "::error::KEYSTORE_BASE64 secret is required for release builds"
             exit 1
           fi
@@ -79,12 +84,32 @@ jobs:
           else
             export ZEPH_VERSION_NAME="1.0.${{ github.run_number }}"
           fi
-          echo "Signing release APK with persistent release keystore (versionCode=${ZEPH_VERSION_CODE}, versionName=${ZEPH_VERSION_NAME})"
+          echo "Building R8 release APK (versionCode=${ZEPH_VERSION_CODE}, versionName=${ZEPH_VERSION_NAME})"
           ./gradlew :app:assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk zeph-release.apk
           ls -lh zeph-release.apk
 
+      - name: Release APK fitness gate (size < 5MB & zero INTERNET permission)
+        run: |
+          APK_BYTES=$(stat -c%s zeph-release.apk)
+          MAX_BYTES=$((5 * 1024 * 1024))
+          echo "Release APK size: ${APK_BYTES} bytes (budget: ${MAX_BYTES} bytes)"
+          if [ "$APK_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "::error::Release APK exceeded 5 MB fitness budget (${APK_BYTES} bytes)"
+            exit 1
+          fi
+          AAPT2="${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/37.0.0/aapt2"
+          if [ -x "$AAPT2" ]; then
+            PERMS=$("$AAPT2" dump permissions zeph-release.apk)
+            echo "$PERMS"
+            if echo "$PERMS" | grep -q "android.permission.INTERNET"; then
+              echo "::error::Offline-first fitness violation: merged APK requests INTERNET permission"
+              exit 1
+            fi
+          fi
+
       - name: Upload Release APK artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: zeph-release-apk

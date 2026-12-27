@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Promote high-impact correctness, security, and lifecycle issues to build-breaking errors -->
+    <issue id="NewApi" severity="error" />
+    <issue id="InlinedApi" severity="error" />
+    <issue id="MissingPermission" severity="error" />
+    <issue id="ProtectedPermissions" severity="error" />
+    <issue id="ExportedService" severity="error" />
+    <issue id="ExportedActivity" severity="error" />
+    <issue id="ExportedReceiver" severity="error" />
+    <issue id="HardcodedDebugMode" severity="error" />
+    <issue id="AllowBackup" severity="error" />
+    <issue id="StaticFieldLeak" severity="error" />
+    <issue id="Recycle" severity="error" />
+    <issue id="CommitPrefEdits" severity="error" />
+    <issue id="ApplySharedPref" severity="error" />
+    <issue id="UnusedResources" severity="warning" />
+
+    <!-- Do not break builds over time as newer dependency or AGP versions are published -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <!-- Launcher intentionally queries installed apps for the app drawer -->
+    <issue id="QueryAllPackagesPermission" severity="ignore" />
+</lint>

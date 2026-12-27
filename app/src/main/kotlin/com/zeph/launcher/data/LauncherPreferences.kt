@@ -93,7 +93,7 @@ class LauncherPreferences(
 
     suspend fun togglePin(appKey: String, installedKeys: Set<String>? = null) {
         dataStore.edit { prefs ->
-            val current = decodeOrderedList(prefs[KEY_PINNED_APPS]).toMutableList()
+            val current = decodeOrderedList(prefs[KEY_PINNED_APPS]).distinct().toMutableList()
             if (installedKeys != null) {
                 current.retainAll(installedKeys)
             }
@@ -101,6 +101,10 @@ class LauncherPreferences(
                 current.remove(appKey)
             } else if (current.size < LauncherConstants.MAX_PINNED_APPS) {
                 current.add(appKey)
+                val hidden = prefs[KEY_HIDDEN_APPS]
+                if (hidden != null && appKey in hidden) {
+                    prefs[KEY_HIDDEN_APPS] = hidden - appKey
+                }
             }
             prefs[KEY_PINNED_APPS] = encodeOrderedList(current)
         }
@@ -109,7 +113,11 @@ class LauncherPreferences(
     suspend fun setPinnedKeysIfEmpty(keys: List<String>) {
         dataStore.edit { prefs ->
             if (!prefs.contains(KEY_PINNED_APPS) && keys.isNotEmpty()) {
-                prefs[KEY_PINNED_APPS] = encodeOrderedList(keys.take(LauncherConstants.MAX_PINNED_APPS))
+                val hidden = prefs[KEY_HIDDEN_APPS] ?: emptySet()
+                val sanitized = keys.distinct().filterNot { it in hidden }.take(LauncherConstants.MAX_PINNED_APPS)
+                if (sanitized.isNotEmpty()) {
+                    prefs[KEY_PINNED_APPS] = encodeOrderedList(sanitized)
+                }
             }
         }
     }
@@ -156,7 +164,7 @@ class LauncherPreferences(
     suspend fun setSwipeRightTarget(appKey: String, target: String?) {
         dataStore.edit { prefs ->
             val current = decodeStringMap(prefs[KEY_SWIPE_RIGHT_TARGETS]).toMutableMap()
-            if (target.isNullOrBlank()) {
+            if (target.isNullOrBlank() || !isValidSwipeTarget(target)) {
                 current.remove(appKey)
             } else {
                 current[appKey] = target
